@@ -3758,6 +3758,41 @@ export interface OpeningEvidence {
  * Capped at {@link SYSTEM_EVIDENCE_LIMIT} entries, and never throws — losing
  * the failure measurement is not an acceptable price for reading an excerpt.
  */
+/**
+ * How many messages the gateway would SCAN in this body (issue #329).
+ *
+ * The excerpt in the failure text is capped at {@link SYSTEM_EVIDENCE_LIMIT},
+ * and the reply then renders only part of that. A reporter read the resulting
+ * "另有 4 条未列出" as "this request has 8 scanned messages" while his session
+ * held 759 assistant records — so he could not tell whether the list was the
+ * WHOLE scan (making it a usable coordinate for finding a mid-text hit) or a
+ * window onto it. It was a window. Pairing the excerpt with this total is what
+ * makes the distinction visible, and it costs one pass over the messages.
+ *
+ * Same role rule as {@link openingEvidenceOfBody}: `system`, `assistant` and
+ * `developer` count (`developer` becomes `system` in `prepareChatBody`).
+ */
+export function scannedMessageCount(bodyJson: string): number {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(bodyJson)
+  } catch {
+    return 0
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return 0
+  const messages = (parsed as Record<string, unknown>)['messages']
+  if (!Array.isArray(messages)) return 0
+  let count = 0
+  for (const value of messages) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) continue
+    const role = (value as Record<string, unknown>)['role']
+    if (typeof role !== 'string') continue
+    const name = role.trim().toLowerCase()
+    if (name === 'system' || name === 'assistant' || name === 'developer') count += 1
+  }
+  return count
+}
+
 export function openingEvidenceOfBody(bodyJson: string): OpeningEvidence[] {
   let parsed: unknown
   try {
@@ -5364,6 +5399,34 @@ export function upstreamBodyOf(error: unknown): string {
 }
 
 /**
+ * Describe a `fetch` rejection for the transport-failure message (issue #340).
+ *
+ * Node's `fetch` throws the SAME `TypeError: fetch failed` for every network
+ * failure — DNS, connection refused, reset, proxy cut — and keeps the real
+ * reason (`ENOTFOUND` / `ECONNREFUSED` / `ECONNRESET` / …) in `error.cause`.
+ * `String(error)` alone therefore made all four indistinguishable in the card,
+ * the pool record, and the issue report. Append ONLY the short cause code:
+ * the card's reason line has a 72-char limit, so a full cause message would be
+ * truncated and read worse than no detail at all.
+ *
+ * Only one cause level is read: fetch's cause is the Node socket/DNS error;
+ * below that is the system errno. A cause without a `code` degrades to its
+ * constructor name (still more information than the bare `fetch failed`).
+ * The appended `[CODE]` comes AFTER `fetch failed`, so #337's
+ * `/transport error:.*fetch failed/iu` discrimination still matches.
+ */
+export function describeFetchError(error: unknown): string {
+  const text = String(error)
+  const cause = error instanceof Error ? (error as { cause?: unknown }).cause : undefined
+  const code = cause instanceof Error
+    ? (cause as NodeJS.ErrnoException).code
+    : undefined
+  if (typeof code === 'string' && code !== '') return `${text} [${code}]`
+  const name = cause instanceof Error ? cause.constructor.name : undefined
+  return name === undefined || name === 'Error' ? text : `${text} [${name}]`
+}
+
+/**
  * Fail an envelope whose business code is non-zero, classified like HTTP errors.
  *
  * A JSON body on a 401/403 is still a credential refusal: the edge answered in
@@ -5976,7 +6039,7 @@ export class WorkBuddyUpstreamClient {
         ...signal === undefined ? {} : { signal },
       })
     } catch (error: unknown) {
-      return { ok: false, status: 0, kind: 'server', message: `transport error: ${String(error)}` }
+      return { ok: false, status: 0, kind: 'server', message: `transport error: ${describeFetchError(error)}` }
     }
     if (response.ok) return { ok: true, response }
     const text = (await response.text()).slice(0, ERROR_BODY_LIMIT)
@@ -6065,7 +6128,7 @@ export class WorkBuddyUpstreamClient {
     } catch (error: unknown) {
       // status 0 is the transport-failure convention the shim already maps to
       // its `server` class; reusing it keeps one meaning for one number.
-      return { ok: false, status: 0, retryAfter: null, body: `transport error: ${String(error)}` }
+      return { ok: false, status: 0, retryAfter: null, body: `transport error: ${describeFetchError(error)}` }
     } finally {
       clearTimeout(timer)
     }
@@ -6923,10 +6986,17 @@ export class WorkBuddyUpstreamClient {
     credential: WorkBuddyCredential,
     tier: string,
   ): Promise<WorkBuddyGrowthRedeemResult> {
+    // ISSUE #335: the growth redeem endpoint requires an idempotency key. Without
+    // `client_token` the gateway rejects at parameter validation with 400
+    // `invalid redemption request` BEFORE any business check — so every redeem
+    // failed while the card still showed a green "already redeemed" stamp. A
+    // fresh UUID per call matches the official growth-center front end, which
+    // generates one for every claim; reusing a token would make the gateway
+    // treat the second call as a replay of the first.
     const response = await fetch(`${billingBase(credential, this.cnBaseOf())}/activity/growth/redeem`, {
       method: 'POST',
       headers: billingHeaders(credential, await this.wireIdentity(credential)),
-      body: JSON.stringify({ tier }),
+      body: JSON.stringify({ tier, client_token: randomUUID() }),
       signal: AbortSignal.timeout(JSON_TIMEOUT_MS),
     })
     const envelope = await readEnvelope(response, provenanceOf(credential))
@@ -6935,10 +7005,17 @@ export class WorkBuddyUpstreamClient {
       ? envelope.data as Record<string, unknown>
       : {}
     const num = (key: string): number => typeof data[key] === 'number' ? data[key] as number : 0
+    // ISSUE #335: the real response credits are `credit_granted` / `energy_granted`
+    // (plus `cards_granted` / `chances_granted`), not `credit` / `energy`. The old
+    // keys were never exercised because the token-less request always 400'd.
+    // Prefer the upstream names, keep the old ones as a fallback so a gateway
+    // variant using them is still read.
+    const credit = num('credit_granted') || num('credit')
+    const hasEnergy = typeof data['energy_granted'] === 'number' || typeof data['energy'] === 'number'
     return {
       tier,
-      credit: num('credit'),
-      ...typeof data['energy'] === 'number' ? { energy: data['energy'] as number } : {},
+      credit,
+      ...hasEnergy ? { energy: num('energy_granted') || num('energy') } : {},
       ...data['already_claimed'] === true ? { alreadyClaimed: true } : {},
     }
   }
