@@ -308,4 +308,52 @@ describe('issue #263: the accounts section warns about expiring credits', () => 
     expect(bannerOf(m)).toBeNull()
     await m.unmount()
   })
+
+  it('announces a monthly reset that will erase the cycle balance (issue #346)', async () => {
+    // The banner is the one place this fact is guaranteed to appear: an account
+    // outside the pool has no row there, and the pool can be off entirely. It
+    // used to key off `expiringSoon`, which is one-off only, so an account whose
+    // monthly allowance was about to be erased — the very reason the pool ranks
+    // it first — produced no banner at all.
+    const m = await mountCard(usageOf({
+      credits: {
+        total: 900,
+        expiringSoon: 0,
+        resettingSoon: 312,
+        nearestResetMs: expiryAt,
+        packages: [],
+      },
+    }))
+    const banner = bannerOf(m)
+    expect(banner, 'a resetting allowance must be announced').not.toBeNull()
+    expect(banner?.querySelector('strong')?.textContent)
+      .toBe('row.creditExpirySoon|accountName=Real One|count=312')
+    expect(banner?.querySelector('.dsm-workbuddy-expiry-detail')?.textContent ?? '')
+      .toContain('row.creditExpiryEarliest|time=')
+    await m.unmount()
+  })
+
+  it('adds the two halves into one figure on the banner (issue #346)', async () => {
+    const m = await mountCard(usageOf({
+      credits: {
+        total: 1875,
+        expiringSoon: 143,
+        nearestExpiryMs: expiryAt,
+        resettingSoon: 300,
+        // Later than the expiry, so the printed deadline must stay the expiry:
+        // the banner names the SOONEST, not whichever field it read last.
+        nearestResetMs: expiryAt + 6 * 3_600_000,
+        packages: [],
+      },
+    }))
+    const banner = bannerOf(m)
+    expect(banner?.querySelector('strong')?.textContent)
+      .toBe('row.creditExpirySoon|accountName=Real One|count=443')
+    const date = new Intl.DateTimeFormat(undefined, { month: '2-digit', day: '2-digit' }).format(expiryAt)
+    const detail = banner?.querySelector('.dsm-workbuddy-expiry-detail')?.textContent ?? ''
+    expect(detail).toContain(`row.creditExpiryEarliest|time=${date}`)
+    expect(detail).toContain('08:05')
+    expect(detail).not.toMatch(/08:05[ \u00a0]?(?:AM|PM)/u)
+    await m.unmount()
+  })
 })

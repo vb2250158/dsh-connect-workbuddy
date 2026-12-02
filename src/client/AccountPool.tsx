@@ -46,6 +46,7 @@ import type {
 import { exclusionText } from './exclusion-text.ts'
 import { availabilityLine, formatShortClock, outcomeOk, outcomeText, stateColor } from './account-state.ts'
 import { formatCredits } from './credit-format.ts'
+import { lapsingOf } from './credit-lapse.ts'
 import { BusyOverlay } from './BusyOverlay.tsx'
 import { DeviceModeBlockedDialog, DeviceProfileDialog } from './DeviceProfileDialog.tsx'
 import type { RealTierAvailability, WorkBuddyDeviceDerived, WorkBuddyDeviceMode, WorkBuddyDeviceProfile } from './device-profile.ts'
@@ -2152,6 +2153,10 @@ function renderAccountRow(input: {
   } = input
   const name = account.accountName === '' ? t('row.accountUnnamed') : account.accountName
   const excluded = exclusionText(t, account.excludedBy)
+  // What is about to be lost, from the ONE rule the composer row and the card
+  // banner share (`credit-lapse.ts`, issue #346): one-off expiries plus monthly
+  // resets, `undefined` when the balance was never read or nothing is lapsing.
+  const lapse = lapsingOf(account.credits, account)
   const probe = account.probe
   /**
    * Would the exclusion label say what line two already says?
@@ -2323,19 +2328,45 @@ function renderAccountRow(input: {
     h('span', { className: 'dsm-workbuddy-pool-credits' },
       account.credits === undefined
         ? h('span', null, '—')
-        : h('b', null, formatNumber(account.credits)),
+        // #352: the credits figure carries a hover-only lookup of the next
+        // one-off expiry (how much, when), however far out. This is a QUERY,
+        // not a warning — no second line on the row (5.20.22), just a title.
+        : h('b', {
+            ...account.nextExpiry === undefined
+              ? {}
+              : {
+                  title: t('row.nextExpiryHint', {
+                    amount: formatNumber(account.nextExpiry.amount),
+                    time: formatShortClock(account.nextExpiry.atMs),
+                  }),
+                },
+          }, formatNumber(account.credits)),
       // The credits figure, and ONLY a warning worth acting on.
       //
       // A plain expiry date used to sit here too ("最近积分包 11/27 03:46 过期").
       // It was removed by request: on every row it is a date months out that no
       // one is deciding anything with, and it cost the credits cell a second line
       // on all of them. The amount that is about to lapse still prints — that one
-      // IS actionable — and the absolute date stays reachable where the question
-      // is actually asked (the usage panel's own expiry column).
-      account.expiringSoon !== undefined && account.expiringSoon > 0
-        ? h('span', { className: 'dsm-workbuddy-pool-soon' },
-            t('row.poolCreditSoon', { count: formatNumber(account.expiringSoon) }))
-        : null,
+      // IS actionable — and the absolute date is now reachable by hovering the
+      // figure itself (#352), without a trip to the web usage page.
+      //
+      // The amount is the SUM of one-off expiries and monthly resets (issue
+      // #346). The pool ranks by a reset as a deadline since #344, so printing
+      // only the one-off half let a row that had just been promoted to first
+      // place for its monthly allowance say nothing was lapsing. The two stay
+      // separate on the wire; the row prints what is actually at stake.
+      lapse === undefined
+        ? null
+        : h('span', {
+            className: 'dsm-workbuddy-pool-soon',
+            // The date is hover-only by the 5.20.22 decision; the split says
+            // WHICH deadline this is, because "expires" and "resets" call for
+            // the same action but are not the same upstream fact.
+            ...lapse.earliestMs === undefined
+              ? {}
+              : { title: t(lapse.monthly > 0 ? 'row.poolCreditSoonReset' : 'row.poolCreditSoonExpiry', { when: formatShortClock(lapse.earliestMs) }) },
+          },
+            t('row.poolCreditSoon', { count: formatNumber(lapse.amount) })),
       // All three day-state stamps together beside the credits (issue #286), as
       // ICONS with no text: ✔ check-in, 🎁 redeemed, ⚡ active. Each carries a
       // `title` tooltip so hover still says what it means (reusing the existing

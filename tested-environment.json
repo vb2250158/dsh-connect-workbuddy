@@ -7,8 +7,8 @@
   "pnpm": "11.28.5",
   "core": {
     "repository": "vb2250158/deepseek-harness",
-    "commit": "7e2815dbdcf752f4ebb2db5fd61cf67319200025",
-    "version": "0.2.3-alpha.2"
+    "commit": "e9170af7d34f60d1ece64201afd28ad7c743c2e9",
+    "version": "0.2.3-alpha.3"
   },
   "installation": "Fixed Git commit with prepare. Source Web smoke links the built candidate using the declared host.",
   "adoption": "Candidate validation; formal adoption is recorded by the environment owner"

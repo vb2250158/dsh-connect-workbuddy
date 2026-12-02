@@ -26,7 +26,7 @@
  */
 
 import type { WorkBuddyModelInfo } from './catalog.ts'
-import { CREDIT_SOON_MS } from './credit-timing.ts'
+import { monthlyAtRiskOf } from './credit-timing.ts'
 import type { WorkBuddyProbeOutcome } from './probe.ts'
 import type { WorkBuddyCreditPackage } from './upstream.ts'
 
@@ -172,6 +172,18 @@ export interface WorkBuddyPoolCredits {
   expiringSoon: number
   /** When the nearest one-off package expires, if any does. */
   nearestExpiryMs?: number
+  /**
+   * Unspent monthly allowance a reset erases within the same window
+   * (issue #346).
+   *
+   * What the pool RANKS by since #344, stated as a number the card can warn
+   * with. Absent when nothing monthly is at risk. The ranking still
+   * re-evaluates this from `packages` at selection time rather than trusting
+   * the value here, because it must not depend on how fresh the read is.
+   */
+  resettingSoon?: number
+  /** When the soonest monthly reset happens, in ms. */
+  nearestResetMs?: number
   /** Raw package deadlines: a monthly reset can pass while the snapshot is still fresh. */
   packages?: readonly Pick<WorkBuddyCreditPackage, 'monthly' | 'remain' | 'refreshAtMs'>[]
 }
@@ -560,15 +572,26 @@ export function rankPool(
       : Number.POSITIVE_INFINITY
     // Enterprise quota uses the same package shape for display, but is not a
     // personal monthly allowance. Leave it and the order of excluded rows alone.
-    if (automatic && excludedBy === undefined && member.account.enterprise !== true) {
-      for (const { monthly, remain, refreshAtMs } of member.credits?.packages ?? []) {
-        if (!monthly || !Number.isFinite(remain) || remain <= 0 || refreshAtMs === undefined) continue
-        const untilReset = refreshAtMs - nowMs
-        // Re-evaluate at selection time: a cached cycle can enter the window
-        // or reset without a new billing read.
-        if (!(untilReset > 0 && untilReset <= CREDIT_SOON_MS)) continue
-        atRiskAmount += remain
-        firstDeadline = Math.min(firstDeadline, refreshAtMs)
+    if (automatic && excludedBy === undefined) {
+      // Re-evaluated at selection time, not trusted from the billing read: a
+      // cached cycle can enter (or pass) the window without a new read. The
+      // window rule itself lives in `credit-timing.ts` so the surfaces that
+      // WARN about a reset cannot disagree with the ranking that ACTS on it
+      // (issue #346) — one rule, two readers.
+      //
+      // The enterprise exclusion is passed INTO the rule rather than kept as a
+      // condition here: the pool row used to have its own copy of this call
+      // without the flag, and an enterprise account whose quota reset inside
+      // the window was announced as "500 credits lost" on a row the ranking
+      // deliberately would not promote. One flag, one place.
+      const monthly = monthlyAtRiskOf(
+        member.credits?.packages,
+        nowMs,
+        member.account.enterprise === true,
+      )
+      atRiskAmount += monthly.amount
+      if (monthly.earliestMs !== undefined) {
+        firstDeadline = Math.min(firstDeadline, monthly.earliestMs)
       }
     }
     return {

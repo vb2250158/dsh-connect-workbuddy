@@ -46,6 +46,7 @@ import type { WorkBuddyBenefitView } from './benefits.ts'
 import { WORKBUDDY_BENEFIT_TITLES } from './benefits.ts'
 import { isCredentialRejectedError } from './upstream.ts'
 import { effectiveMembersOf, rankPool, resolveTargetModel } from './account-pool.ts'
+import { monthlyAtRiskOf, nextExpiryOf } from './credit-timing.ts'
 import type { WorkBuddyPoolMember, WorkBuddyPoolProbe } from './account-pool.ts'
 import type {
   WorkBuddyPoolCheckinRow,
@@ -1048,6 +1049,7 @@ function requireLoopback(req: IncomingMessage, res: ServerResponse, deps: WorkBu
 
 /** Map the credit answer to the card's compact document. */
 function toCredits(answer: WorkBuddyCredits): WorkBuddyWebCredits {
+  const nextExpiry = nextExpiryOf(answer.packages, Date.now())
   return {
     total: answer.total,
     packages: answer.packages.map(pack => ({
@@ -1060,6 +1062,9 @@ function toCredits(answer: WorkBuddyCredits): WorkBuddyWebCredits {
     })),
     expiringSoon: answer.expiringSoon,
     ...answer.nearestExpiryMs === undefined ? {} : { nearestExpiryMs: answer.nearestExpiryMs },
+    ...answer.resettingSoon === undefined ? {} : { resettingSoon: answer.resettingSoon },
+    ...answer.nearestResetMs === undefined ? {} : { nearestResetMs: answer.nearestResetMs },
+    ...nextExpiry === undefined ? {} : { nextExpiry },
   }
 }
 
@@ -1241,6 +1246,7 @@ export async function workBuddyAccountCredits(
       ? undefined
       : await deps.client.fetchCredits(credential).catch(() => undefined)
     const excludedBy = exclusions[account.id]
+    const nextExpiry = answer === undefined ? undefined : nextExpiryOf(answer.packages, Date.now())
     return {
       id: account.id,
       accountName: account.accountName,
@@ -1252,6 +1258,12 @@ export async function workBuddyAccountCredits(
       // balance beside it would read as a claim about an unmeasured account.
       ...answer === undefined ? {} : { expiringSoon: answer.expiringSoon },
       ...answer?.nearestExpiryMs === undefined ? {} : { nearestExpiryMs: answer.nearestExpiryMs },
+      // The monthly companion (issue #346), under the same rule: it is a
+      // measurement, so it appears only beside a balance that was actually read.
+      ...answer?.resettingSoon === undefined ? {} : { resettingSoon: answer.resettingSoon },
+      ...answer?.nearestResetMs === undefined ? {} : { nearestResetMs: answer.nearestResetMs },
+      // #352: the hover-only lookup, from the same snapshot, no 72h window.
+      ...nextExpiry === undefined ? {} : { nextExpiry },
       ...excludedBy === undefined ? {} : { excludedBy },
     }
   }))
@@ -1746,6 +1758,28 @@ async function workBuddyWebPool(
 
   const accounts: WorkBuddyWebPoolAccount[] = rows.map(({ account, member, ranked: row }) => {
     const measured = byId.get(account.id)
+    // The monthly reset is re-derived HERE, not copied from the reading
+    // (issue #346). The reading is a snapshot — on the first paint it can be
+    // ten minutes old — so its own `resettingSoon` may predate the account
+    // entering the window, or outlive a reset that already happened. The
+    // packages travel with the snapshot precisely so this can be judged
+    // against the clock of the document being rendered, and the ranking
+    // already does exactly that; copying the stale number would put the row
+    // and the ordering back into disagreement, which is the bug being fixed.
+    const resetting = measured?.credits === undefined
+      ? undefined
+      // `account.enterprise` is passed IN, not filtered afterwards (issue
+      // #346 review). This is the one surface that re-derives the figure from
+      // stored packages, so it is the one surface an enterprise exclusion has
+      // to reach — the source-level `resettingSoon` is only computed on the
+      // personal branch of the billing read, which enterprise accounts return
+      // before. Without the flag this row announced "500 credits lost" from a
+      // quota the ranking (#344) deliberately never promotes.
+      : monthlyAtRiskOf(measured.credits.packages, nowMs, account.enterprise === true)
+    // #352: hover-only lookup from the same snapshot, no 72h window.
+    const nextExpiry = measured?.credits === undefined
+      ? undefined
+      : nextExpiryOf(measured.credits.packages, nowMs)
     return {
       accountId: account.id,
       accountName: account.accountName,
@@ -1756,6 +1790,13 @@ async function workBuddyWebPool(
         ...measured.credits.nearestExpiryMs === undefined
           ? {}
           : { nearestExpiryMs: measured.credits.nearestExpiryMs },
+        ...resetting === undefined || resetting.amount <= 0
+          ? {}
+          : { resettingSoon: resetting.amount },
+        ...resetting?.earliestMs === undefined
+          ? {}
+          : { nearestResetMs: resetting.earliestMs },
+        ...nextExpiry === undefined ? {} : { nextExpiry },
       },
       ...measured?.probe === undefined ? {} : {
         probe: {

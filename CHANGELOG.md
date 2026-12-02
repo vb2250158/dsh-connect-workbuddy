@@ -1,5 +1,77 @@
 # Changelog
 
+## 5.36.1-fork.1 (2026-12-03)
+
+- 合入上游月度积分提示、媒体换号与 Windows 版本化安装发现更新，保留维护版鉴权、心跳和 schema 处理。
+- README 分章沿用维护版受测环境说明，npm 文件清单包含所引用的文档章节。
+- 新增到期提示测试跟随读者日期顺序；WSL 子进程环境测试隔离已有 WSLENV，并验证 native 宿主保留既有变量。
+
+## 5.36.1 (2026-12-02)
+
+### 媒体工具换号改用 vault id，修池首失败账号永远换不走（#358）
+
+#351 的媒体换号路径用 `credential.uid`（UUID）当账号标识，而账号池其它部分用 `workbuddyAccountId(credential)`（vault 里那个 24 位 id）——两者不同。结果：失败账号的 `recordAccountFailure` 因 id 不在 members 里而被丢弃（池测量不记录），`failoverAccountFor` 又拿 vault id 去比 uid 的 tried（永远比不上），于是池首报 14018 的账号会被反复选回，换号永远不生效。聊天路径没有这个问题。
+
+媒体路径现在与聊天路径统一用 vault id：`tried` 的写入与判重、`mediaFailover` 的 `recordAccountFailure` 与 `failoverAccountFor` 全部改用 `workbuddyAccountId(credential)`；`triedUids` 参数更名 `triedAccountIds`。另加了一道防御性上限（32 次）：即便日后标识再错配，也不会在工具层 A→A 无限循环挂死调用方。
+
+**测试**：`tests/issue351-media-pool.spec.ts` 新增 #358 专项（hook 反复返回同一账号时必须一次即停）+ 既有两条改用 vault id 口径，共 12 项；变异（把 tried 写回 uid）使 3 条变红。全量 `pnpm run check` 4108 项通过。
+
+## 5.36.0 (2026-12-02)
+
+### WSL：自动发现 Windows 宿主侧的桌面端（#334 / #341）
+
+DSH 跑在 WSL 里、WorkBuddy 桌面端装在 Windows 宿主侧时，插件此前把「执行平台」（进程实际跑在哪）和「宿主环境」（凭据/exe/SDK 在哪）混为一谈，导致检测不到 Windows 侧的登录态、加密凭据与真实设备 token。本版把两者拆开：新增单一解析点 `src/host-environment.ts`，只认 WSL 注入的 `WSL_DISTRO_NAME` / `WSL_INTEROP` 判断宿主，盘符与挂载点从 `/proc/mounts` 的 drvfs 条目解析（按 proc(5) 解码八进制转义、不写死 `/mnt/c`，自定义 automount 根与多盘都覆盖），凭据目录、桌面端 exe 与 SDK 目录都从 Windows 侧发现；worker 子进程改用桌面端 exe 作 Windows Node 运行时，经 `WSLENV` 把需要的变量送过 interop 边界。探测不到时仍可用 `WORKBUDDY_AUTH_FILE` / `WORKBUDDY_APP_EXECUTABLE` / `WORKBUDDY_TURING_SDK_DIR` 显式覆盖。
+
+复核重点：worker 形状跟随宿主而非跑测试的机器（否则 Windows/macOS CI 必红）、`/proc/mounts` 的转义解码、发现→SDK 的 WSL 端到端链路，均有与宿主无关的守卫测试并做过变异验证。
+
+### CI：windows-latest 路径分隔符回归（#334/#341 后续）
+
+#341 的 WSL 实现里，`createWslHostEnvironment()` 与 `defaultDesktopAuthDirs()` 处理 POSIX 数据路径（`/mnt/c/…`）时用了宿主 `join`——在 Windows runner 上产出 `\mnt\c\…`，使凭据目录、exe 候选与 SDK 发现全部静默降级为空，CI 的 windows-latest 腿连红三次；本地 macOS/Linux 的 `join` 恰好是 posix，测不出来。把这些位置改为 `posix.join`，并新增 `tests/path-shape-windows-ci.spec.ts`：用 `vi.mock` 把 `node:path.join` 伪造成 `win32.join`，让这类回归在任何平台都能本地抓住，不再依赖 CI 的 Windows 腿。
+
+### Windows 5.12.x 版本化安装的引导器校正（#355）
+
+WorkBuddy 5.12.x 在 Windows 上把安装改成版本化布局：根目录的 `WorkBuddy.exe` 只是约 0.5 MB 的 .NET 引导器，Electron 真身（约 196 MB）在 `versions\<ver>\WorkBuddy-app.exe`，而注册表 `DisplayIcon` 仍指向引导器。原发现流程命中这个"存在但解不出密钥"的二进制，`doctor` 报 available，账号却读不出来——静默失败成"没登录"。
+
+修法：`resolveVersionedWindowsExecutable()` 以"旁边有没有 `resources\app.asar`"区分真本体与引导器；命中引导器时从系统自己写的 `activation.record`（第 4 行版本号）或 `versions\*\.versioned-layout-complete.json`（`version` + `executable`）解析真身。默认布局与注册表命中都校正，用户显式设的 `WORKBUDDY_APP_EXECUTABLE` 保持原样（doctor 如实报告来源）。版本化可执行文件名单纳入注册表文件名校验。
+
+**测试**：`tests/issue355-versioned-layout.spec.ts` 8 项（真本体原样、activation.record 路线、layout 路线、回退、无版本、非法 exe 名、注册表校验）；3 处变异（去掉 stub 检测、去掉版本解析、去掉名单校验对应断言）变红。
+
+### README 改为总览 + 分章（#338）
+
+README 从 892 行精简为 126 行总览 + 导航，原详细说明按主题归档到 `docs/README/` 下 18 个分章文件（跨章节链接改指对应文件）。中文总览只留必要信息与文档索引；英文 README 保持完整单页版。站内链接 0 损坏。
+
+**验证**：合并树全量 `pnpm run check` 4093 项通过、PII clean、站内链接 0 损坏。WSL 的 blocker/major 修复各做了变异验证（退回 `process.platform`、去掉转义解码后测试变红）。
+
+## 5.35.2 (2026-12-01)
+
+### 悬停可查最近一笔积分的到期时间与数量（#352）
+
+账号积分旁现在可以通过**悬停**查到「最近一笔将要过期的一次性积分有多少、什么时候到期」，**不限 72 小时**——比如 12 月 25 日有 100 积分过期、哪怕还有三周，鼠标停在积分数字上就能看到，不必去网页用量页。
+
+- 这是**查询、不是警告**：可见的金额行「N 积分 3 天内失效」和卡片横幅的出现条件都不变，没有临期积分时不会凭空冒出一行几个月后的日期（5.20.22 的决定）；新增信息只在悬停（title / aria）里。
+- 月度套餐被排除——它在刷新时是**续期**、积分不是消失，那部分有单独的 `resettingSoon` 警告；本条只认一次性包的 `expiresAtMs`（未来的、数量 > 0 的，取最早一笔）。
+- 投影层把 `nextExpiry: { amount, atMs }` 随账号快照带到账号池行、编写器行与卡片；三个渲染点共用，无临期时也能悬停查到。
+
+**测试**：新增 `tests/issue352-next-expiry.spec.ts`（6 项纯函数：最早未来一次性包、跨 72h、排除月度、忽略过去/零值/缺失日期）+ `pool-render` 用例（非临期时悬停有 title、行内无可见警告）+ `web-status` 投影用例；3 处变异（去掉纯函数、去掉行悬停、去掉投影）全部变红。全量 `pnpm run check` 4054 项通过。
+
+### 临期提示补上月度套餐本周期余额（#346）
+
+#344 / #345 只改了**排序**：账号池在自动模式下会把「月度套餐 72 小时内刷新、且本周期还有剩余」当成临期，优先花掉。但**提示**没跟着改——`expiringSoon` 这个字段被 #263 定义成「一次性积分包 3 天内到期」，月度包的到期字段在解析时就是 `undefined`（它到期是续期、不是消失），所以月度余额永远不进这个数。三个渲染点（账号表行、编写器账号面板、卡片顶部横幅）都只认 `expiringSoon > 0`。
+
+结果是一屏之内自相矛盾：表格把某账号排到第 1 位，唯一理由是它有一笔月度积分几小时后作废，而那一行对此一个字都不说。实测样本里该账号余额 2,112，其中 312 是次日 00:00 刷新的月度余额，`expiringSoon` 却是 `0`。
+
+- **一条规则，两个读者**：把「月度包在 72h 内刷新 + 有剩余」的判定从 `rankPool` 的内联循环提成 `monthlyAtRiskOf()`（`src/credit-timing.ts`），排序与提示调同一个函数，两处不可能再漂。
+- **源端多算一个数**：`WorkBuddyCredits` 新增 `resettingSoon` / `nearestResetMs`。`expiringSoon` 保持「仅一次性」的原义不变——既有测试、文案和「刷新在选号时刻重算」的行为都依赖它，合并会让警告与晋升描述不同数量的积分。
+- **投影端按文档自身的时钟重算**：账号池行没有直接抄快照，而是拿快照里的 `packages` 重新判一次窗口。快照可以旧到十分钟，「读数时还没进窗口、现在进了」和「已经刷新过」都发生在两次读取之间，抄旧值会把行与排序重新拆开。
+- **渲染端取和**：`credit-lapse.ts` 的 `lapsingOf(余额, 字段)` 是三个表面共用的规则；数量仍只印数值（5.20.22 撤掉的是日期不是数量），悬停给出两者中**更早**的截止时刻。
+- **文案改一个字**：中文「3 天内过期」→「3 天内失效」，英文 `expiring` → `lost`。月度包是续期不是过期，一条措辞要同时盖住两种情况。
+
+企业/教育账号不计入，与 #344 排除企业额度的判法保持一致——这道门控下沉在 `monthlyAtRiskOf` 这一个共享规则里（不再靠每个调用点各自记得传），并有一条走真实状态路由 + 真实账单客户端的 e2e 钉住「账号池行也不得从企业配额报出失效积分」；顺带修了一个测试隔离坑：`DSH_HOME` 只隔离到文件级，同一文件里先 mount 的用例会把凭据种进 vault、污染后面的用例。
+
+**同时反转了 #344 的一条边界**：`tests/pool-e2e.spec.ts` 原有用例名为「… for routing **without showing it as expiry**」，断言月度刷新必须 `expiringSoon: 0` 且不出现日期——当时「只排不显示」是刻意的。该用例已改写为断言两件事同时成立（排序仍按月度过期，同时把 `resettingSoon: 300` 报到界面上）。
+
+**测试**：新增 `tests/issue346-monthly-reset-lapse.spec.ts`（15 项，含真实账单夹具）＋三个渲染面各 1~3 项。6 处变异全部变红（去掉月度那一半、在源端合并两半、破坏排序侧的共享规则、投影端改抄旧快照、去掉「余额未读则不提示」的守卫、让纯日期也能触发）。`pnpm run check` 全绿：248 文件 / 4,021 项通过，2 项跳过。
+
 ## 5.35.1-fork.1 (2026-12-01)
 
 - 合入 WorkBuddy 5.35.1 的账号池排序与媒体工具换号更新。
