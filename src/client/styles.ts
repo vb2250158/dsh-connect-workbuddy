@@ -49,7 +49,15 @@ export const WORKBUDDY_CARD_CSS = `
 .dsm-btn-outline:hover:not(:disabled){color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-dimmed);background:rgba(255,255,255,.04)}
 .dsm-btn-primary{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-3)}
 .dsm-btn-primary:hover:not(:disabled){opacity:.9}
-.dsm-workbuddy-usage{--dsm-workbuddy-surface:var(--dsw-alias-bg-layer-1,#17181b);display:flex;flex-direction:column;gap:16px;margin:0;padding:16px 0 4px;background:var(--dsw-alias-bg-layer-1,#17181b);border-radius:12px}
+/* THE COLUMN RHYTHM: 20px, not 16px.
+ *
+ * Every block in this card is a self-contained concern (region pair / section
+ * strip / pool / settings), and 16px between them was tighter than the 18px the
+ * capabilities panel already uses BETWEEN GROUPS INSIDE one panel. The column
+ * therefore separated its largest divisions by less than its smallest, which is
+ * what makes a settings page read as one continuous wall. 20px puts the two
+ * scales back in order without touching any block's internal spacing. */
+.dsm-workbuddy-usage{--dsm-workbuddy-surface:var(--dsw-alias-bg-layer-1,#17181b);display:flex;flex-direction:column;gap:20px;margin:0;padding:20px 0 4px;background:var(--dsw-alias-bg-layer-1,#17181b);border-radius:12px}
 /* The provider bar: one CARD per region, side by side.
  *
  * COPIED FROM dsh-connect-trae, rule for rule, because an approximation of it
@@ -88,8 +96,8 @@ export const WORKBUDDY_CARD_CSS = `
  * accent-color hands size, radius and tick glyph to the platform. That is the
  * point: the box then follows the reader's OS and theme, which is what makes
  * it read as a checkbox rather than as a painted square. */
-.dsm-workbuddy-tabs{display:flex;gap:8px;align-items:stretch}
-.dsm-workbuddy-tab-cell{display:flex;align-items:center;gap:4px;flex:1;min-width:0;padding:8px 12px;border:1px solid var(--dsw-alias-border-l2,#3a3d45);border-radius:10px;background:var(--dsw-alias-bg-layer-3,#2a2c33);transition:border-color .15s,background .15s}
+.dsm-workbuddy-tabs{display:flex;gap:10px;align-items:stretch}
+.dsm-workbuddy-tab-cell{display:flex;align-items:center;gap:4px;flex:1;min-width:0;padding:10px 14px;border:1px solid var(--dsw-alias-border-l2,#3a3d45);border-radius:10px;background:var(--dsw-alias-bg-layer-3,#2a2c33);transition:border-color .15s,background .15s}
 .dsm-workbuddy-tab-cell:hover{border-color:var(--dsw-alias-label-dimmed,#777)}
 .dsm-workbuddy-tab-cell:has(.dsm-workbuddy-tab-active){border-color:var(--dsw-alias-brand-primary,#5686fe);background:var(--dsw-alias-bg-layer-2,#232529)}
 .dsm-workbuddy-tab{appearance:none;font:inherit;cursor:pointer;flex:1;min-width:0;border:0;border-radius:7px;padding:0;color:var(--dsw-alias-label-tertiary,#999);font-size:13px;font-weight:600;line-height:20px;text-align:left;background:transparent;transition:color .15s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -148,7 +156,7 @@ export const WORKBUDDY_CARD_CSS = `
  * OUTSIDE the box and 0 leaves a 1px slit for the scrolling rows to show
  * through. */
 .dsm-workbuddy-panels{position:sticky;top:-1px;z-index:2;display:flex;align-items:stretch;gap:2px;margin:0;border-bottom:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.24));background:var(--dsm-workbuddy-surface,var(--dsw-alias-bg-layer-1,#17181b))}
-.dsm-workbuddy-panel-tab{appearance:none;font:inherit;cursor:pointer;border:0;background:transparent;padding:7px 11px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--dsw-alias-label-tertiary,#999);font-size:13px;font-weight:600;line-height:20px;white-space:nowrap;transition:color .15s,border-color .15s}
+.dsm-workbuddy-panel-tab{appearance:none;font:inherit;cursor:pointer;border:0;background:transparent;padding:9px 13px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--dsw-alias-label-tertiary,#999);font-size:13px;font-weight:600;line-height:20px;white-space:nowrap;transition:color .15s,border-color .15s}
 .dsm-workbuddy-panel-tab:hover:not(.dsm-workbuddy-panel-tab-active){color:var(--dsw-alias-label-primary,#e6e6e6)}
 .dsm-workbuddy-panel-tab:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#5686fe);outline-offset:1px}
 .dsm-workbuddy-panel-tab-active{color:var(--dsw-alias-label-primary,#e6e6e6);border-bottom-color:var(--dsw-alias-brand-primary,#5686fe)}
@@ -486,7 +494,7 @@ export const WORKBUDDY_CARD_CSS = `
  *
  * It may WRAP rather than ellipsize: this is the sentence that stops a ×0 tier
  * being read as "unlimited", and a truncated caveat is worse than a taller row. */
-.dsm-workbuddy-free-quota-warn{font-weight:600;flex:1 1 12em;min-width:0;margin:0;color:var(--dsw-alias-label-tertiary,#999);font-size:12px;line-height:18px}
+.dsm-workbuddy-free-quota-warn{font-weight:600;flex:1 1 12em;min-width:0;margin:0;color:var(--dsw-alias-label-tertiary,#999);font-size:12px;line-height:19px}
 /* The line that explains the REGION pair, directly under it.
  *
  * It used to be a .dsm-workbuddy-models-summary inside the accounts panel,
@@ -725,7 +733,7 @@ export const WORKBUDDY_CARD_CSS = `
  * pool; that warning moved up beside the region hint it belongs with, so the
  * line now had nothing above it to separate and only added a seam between the
  * section tabs and the first thing they contain. */
-.dsm-workbuddy-pool{display:flex;flex-direction:column;gap:12px;margin:0;padding:0 0 4px}
+.dsm-workbuddy-pool{display:flex;flex-direction:column;gap:16px;margin:0;padding:0 0 4px}
 /* The block's heading: title on the left, serving-account badge on the right.
  *
  * It used to hold a THIRD child — the credit-readout switch, slotted in between
@@ -738,7 +746,7 @@ export const WORKBUDDY_CARD_CSS = `
  * The badge is pushed right with margin-left:auto rather than the row using
  * space-between, so it stays on the right edge even if a future change adds a
  * child or removes one. */
-.dsm-workbuddy-pool-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dsm-workbuddy-pool-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 /* SOLID badge: white ink on the success green itself, plus a matching hairline.
  *
  * This is deliberately a stronger stop than a tinted pill. Green TEXT on the old
@@ -769,7 +777,7 @@ export const WORKBUDDY_CARD_CSS = `
 .dsm-workbuddy-pool-head-pick{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px}
 .dsm-workbuddy-pool-head-pick-label{color:var(--dsw-alias-label-secondary,#c6c9d0);white-space:nowrap}
 .dsm-workbuddy-pool-account-select{min-width:200px}
-.dsm-workbuddy-pool-title{margin:0;font-size:15px;font-weight:600;color:var(--dsw-alias-label-primary,#e6e6e6)}
+.dsm-workbuddy-pool-title{margin:0;font-size:16px;font-weight:600;color:var(--dsw-alias-label-primary,#e6e6e6)}
 .dsm-workbuddy-pool-badge{flex:none;padding:2px 9px;border-radius:999px;font-size:12px;line-height:18px;font-weight:500;color:var(--dsw-alias-brand-primary,#5686fe);background:rgba(86,134,254,.12);border:1px solid rgba(86,134,254,.32)}
 /* No top rule: this bar now hangs directly under 「本池包含的账号 / 已选 N / M /
    全选 / 全不选」 and acts on exactly that set, so a separator here would cut the
@@ -777,8 +785,15 @@ export const WORKBUDDY_CARD_CSS = `
    the one the member block has against 「更多设置」 below. */
 .dsm-workbuddy-pool-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .dsm-workbuddy-pool-actions-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.dsm-workbuddy-pool-hint{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#c6c9d0)}
-.dsm-workbuddy-pool-note{margin:0;font-size:12px;line-height:17px;color:var(--dsw-alias-label-secondary,#c6c9d0)}
+.dsm-workbuddy-pool-hint{font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary,#c6c9d0)}
+/* CJK BODY TEXT NEEDS 1.6.
+ *
+ * At 12px/17px every hint paragraph in this section was a solid grey block: the
+ * leading was 1.42, which is a Latin paragraph's setting, and Chinese glyphs are
+ * full-height squares with no ascender/descender slack to absorb it. 19px puts
+ * the ratio at 1.58 and the paragraphs stop reading as slabs — the lines are the
+ * same words, they just have somewhere to breathe. */
+.dsm-workbuddy-pool-note{margin:0;font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary,#c6c9d0)}
 .dsm-workbuddy-pool-warn{margin:0;padding:9px 11px;border-radius:9px;font-size:12px;line-height:17px;color:var(--dsw-alias-state-warn-primary,#f59e0b);background:rgba(245,158,11,.09);border:1px solid rgba(245,158,11,.3)}
 /* Credits about to lapse, once for the account in use (issue #263).
    The pool's .dsm-workbuddy-pool-warn is the same amber box, but this one is a
@@ -895,7 +910,7 @@ export const WORKBUDDY_CARD_CSS = `
   grid-template-areas:
     "account account credits"
     "probe   checkin actions";
-  column-gap:12px;row-gap:4px;align-items:center;padding:10px 14px;
+  column-gap:14px;row-gap:6px;align-items:center;padding:12px 16px;
   border-top:1px solid var(--dsw-alias-border-l1,#2c2d31);
   font-size:13px;color:var(--dsw-alias-label-secondary,#c6c9d0);
 }
@@ -973,10 +988,10 @@ export const WORKBUDDY_CARD_CSS = `
    row because a 12px grey label on its own is a small click target, and this is
    the one place a confused user is meant to click. */
 .dsm-workbuddy-pool-order-rules{border:1px solid var(--dsw-alias-border-l1,#2c2d31);border-radius:10px;background:var(--dsw-alias-bg-layer-2,#232529);overflow:hidden}
-.dsm-workbuddy-pool-order-rules-summary{padding:8px 12px;cursor:pointer;user-select:none;color:var(--dsw-alias-label-secondary,#c6c9d0);font-size:12px;font-weight:600;line-height:18px}
+.dsm-workbuddy-pool-order-rules-summary{padding:10px 14px;cursor:pointer;user-select:none;color:var(--dsw-alias-label-secondary,#c6c9d0);font-size:12px;font-weight:600;line-height:18px}
 .dsm-workbuddy-pool-order-rules-summary:hover{color:var(--dsw-alias-label-primary,#e6e6e6)}
 .dsm-workbuddy-pool-order-rules-summary:focus-visible{outline:2px solid rgba(86,134,254,.55);outline-offset:-2px}
-.dsm-workbuddy-pool-order-rules-body{display:flex;flex-direction:column;gap:8px;padding:0 12px 12px;border-top:1px solid var(--dsw-alias-border-l1,#2c2d31);padding-top:10px}
+.dsm-workbuddy-pool-order-rules-body{display:flex;flex-direction:column;gap:8px;padding:0 14px 14px;border-top:1px solid var(--dsw-alias-border-l1,#2c2d31);padding-top:12px}
 /* The rules already carry their own "1." … "8." inside the sentence, so the <ol>
    is semantic only. Suppressing the marker keeps a single number on screen
    instead of "1. 1. …". */
@@ -1173,15 +1188,15 @@ export const WORKBUDDY_CARD_CSS = `
    information on the provenance line, not a status of its own, so an ok row and
    a rate-limited row must not look different because of it. */
 .dsm-workbuddy-pool-prov-model{color:var(--dsw-alias-label-tertiary,#999);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
-.dsm-workbuddy-pool-members{display:flex;flex-direction:column;gap:10px}
-.dsm-workbuddy-pool-members-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.dsm-workbuddy-pool-members-title{margin:0 0 3px;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,#e6e6e6)}
-.dsm-workbuddy-pool-members-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dsm-workbuddy-pool-members{display:flex;flex-direction:column;gap:14px}
+.dsm-workbuddy-pool-members-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.dsm-workbuddy-pool-members-title{margin:0 0 5px;font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary,#e6e6e6)}
+.dsm-workbuddy-pool-members-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 /* 选号顺序的两态切换（issue #240）。两个按钮常驻、共享一条边框，当前态用
    aria-pressed 加底色表达——和一个「重置」按钮的差别在于：自动态下那个按钮会
    直接消失，于是卡片从不说自己正处于哪种规则；常驻的两格把这句话永远说出来。 */
 .dsm-workbuddy-pool-sortseg{display:inline-flex;border:1px solid var(--dsw-alias-border-l2,#3a3d45);border-radius:999px;overflow:hidden}
-.dsm-workbuddy-pool-sortseg-btn{appearance:none;border:0;background:transparent;cursor:pointer;padding:3px 10px;font:inherit;font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary,#b8bcc4)}
+.dsm-workbuddy-pool-sortseg-btn{appearance:none;border:0;background:transparent;cursor:pointer;padding:4px 11px;font:inherit;font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary,#b8bcc4)}
 /* 悬停排除选中项：否则鼠标划过时选中格会被换成半透明底，看着像「选中被取消」。 */
 .dsm-workbuddy-pool-sortseg-btn:hover:not(:disabled):not(.dsm-workbuddy-pool-sortseg-on){background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12))}
 .dsm-workbuddy-pool-sortseg-btn:disabled{opacity:.55;cursor:default}
@@ -1196,7 +1211,7 @@ export const WORKBUDDY_CARD_CSS = `
  * pushed its own padding/line-height out and changed how the label sat.
  * Kept as-is rather than narrowed to the parents that use it, so the row-action
  * and select-all sizing stays in one place. */
-.dsm-workbuddy-pool-small-btn{padding:3px 10px;font-size:12px}
+.dsm-workbuddy-pool-small-btn{padding:4px 11px;font-size:12px}
 .dsm-workbuddy-pool-check{display:inline-flex;align-items:center;flex:none;cursor:pointer}
 .dsm-workbuddy-pool-check input{margin:0;cursor:pointer;accent-color:var(--dsw-alias-brand-primary,#5686fe)}
 .dsm-workbuddy-pool-check input:disabled{cursor:default;opacity:.5}
@@ -1215,7 +1230,7 @@ export const WORKBUDDY_CARD_CSS = `
 /* A section break, not just a gap: below this line the page stops showing what
    the pool IS and starts showing the knobs that change it. Without the rule the
    heading floated under the table with nothing marking the change of subject. */
-.dsm-workbuddy-pool-settings-wrap{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--dsw-alias-border-l2,#36373b);padding-top:14px}
+.dsm-workbuddy-pool-settings-wrap{display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--dsw-alias-border-l2,#36373b);padding-top:18px}
 .dsm-workbuddy-pool-dirty{font-size:12px;line-height:18px;font-weight:500;color:var(--dsw-alias-state-warn-primary,#f59e0b)}
 /* Second containment root, for the settings rows. They are NOT inside
  * .dsm-workbuddy-pool-table (that is the member table only), so the table's
@@ -1235,7 +1250,7 @@ export const WORKBUDDY_CARD_CSS = `
  * decides what the rest of the page means" instead of as one more settings
  * card — the switch used to sit at the BOTTOM, 400px below this point.
  */
-.dsm-workbuddy-pool-modebar{padding:12px 14px;gap:8px;border-color:rgba(86,134,254,.36);background:linear-gradient(180deg,rgba(86,134,254,.10),rgba(86,134,254,.02)),var(--dsw-alias-bg-layer-2,#24262c)}
+.dsm-workbuddy-pool-modebar{padding:16px;gap:10px;border-color:rgba(86,134,254,.36);background:linear-gradient(180deg,rgba(86,134,254,.10),rgba(86,134,254,.02)),var(--dsw-alias-bg-layer-2,#24262c)}
 .dsm-workbuddy-pool-modebar-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 /* A ROW that holds one switch and its label — NOT a card.
  *
@@ -1256,12 +1271,20 @@ export const WORKBUDDY_CARD_CSS = `
    which of the two modes is in force, and therefore how to read the table. */
 .dsm-workbuddy-pool-modebar-state{flex:none;padding:1px 9px;border-radius:999px;font-size:12px;line-height:18px;font-weight:500;color:var(--dsw-alias-brand-primary,#5686fe);background:rgba(86,134,254,.14);border:1px solid rgba(86,134,254,.3)}
 .dsm-workbuddy-pool-modebar .dsm-workbuddy-pool-dirty{margin-left:auto}
-.dsm-workbuddy-pool-modebar .dsm-workbuddy-pool-note{line-height:18px;color:var(--dsw-alias-label-secondary,#c6c9d0)}
+.dsm-workbuddy-pool-modebar .dsm-workbuddy-pool-note{line-height:19px;color:var(--dsw-alias-label-secondary,#c6c9d0)}
 /* The automatic check-in block (issue #191): a switch, its hint, and — once it
    has run — a one-line progress readout. Indented under the pool switch because
    it is a second, narrower consent: the pool switch says "pick my account", this
    one says "write to it every day". */
-.dsm-workbuddy-pool-auto-checkin{margin-top:10px;padding-left:2px;display:flex;flex-direction:column;gap:6px}
+/* THE SECOND SWITCH GETS ITS OWN ROW, with a rule above it.
+ *
+ * Both switches live in one tinted card, and at an 8px gap plus a 2px indent the
+ * check-in switch sat directly under the pool switch's four-line paragraph with
+ * nothing marking the change of subject — the card read as ONE control with two
+ * toggles and a wall of text attached. A hairline at the card's inner width turns
+ * it back into what it is: two independent decisions, each carrying its own
+ * explanation. */
+.dsm-workbuddy-pool-auto-checkin{margin-top:4px;padding-top:14px;border-top:1px solid var(--dsw-alias-border-l1,#2c2d31);display:flex;flex-direction:column;gap:8px}
 .dsm-workbuddy-pool-auto-checkin-status{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;line-height:17px;color:var(--dsw-alias-label-secondary,#c6c9d0)}
 /* The progress figure is the ANSWER to "did it work?", so it is the one part
    that carries primary text colour rather than the muted note colour. */
@@ -1276,8 +1299,8 @@ export const WORKBUDDY_CARD_CSS = `
 .dsm-workbuddy-pool-serving-note{padding-left:10px;border-left:2px solid rgba(86,134,254,.5);color:var(--dsw-alias-label-secondary,#c6c9d0)}
 /* Subheading for "the rest of the settings": one step DOWN from the page title,
    so the panel has one title instead of two equally loud ones. */
-.dsm-workbuddy-pool-card-head{display:flex;align-items:center;gap:8px}
-.dsm-workbuddy-pool-card-title{margin:0;font-size:13px;font-weight:600;color:var(--dsw-alias-label-secondary,#c6c9d0)}
+.dsm-workbuddy-pool-card-head{display:flex;align-items:center;gap:10px}
+.dsm-workbuddy-pool-card-title{margin:0;font-size:14px;font-weight:600;color:var(--dsw-alias-label-secondary,#c6c9d0)}
 /* QR sign-in + export/import, ABOVE the settings block.
    One toolbar row, not a column of two: with the captions gone (the buttons
    name themselves) there is nothing left to stack, and a row is where a user
@@ -1288,18 +1311,18 @@ export const WORKBUDDY_CARD_CSS = `
    first, in the same left-hand column as 一键签到 above and 「更多设置」 below.
    Pushed to the right edge the three buttons looked like the tail of the row
    above rather than the start of this one. */
-.dsm-workbuddy-pool-tools{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px;border:1px dashed var(--dsw-alias-border-l2,#3a3d45);border-radius:12px;padding:6px 10px}
+.dsm-workbuddy-pool-tools{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:10px;border:1px dashed var(--dsw-alias-border-l2,#3a3d45);border-radius:12px;padding:10px 12px}
 /* A bar inside the toolbar is a flex item, not a full-width row: it keeps only
    its own content width, and the toolbar decides where the group sits. */
 .dsm-workbuddy-pool-tools .dsm-workbuddy-bar{flex:0 1 auto;min-width:0;margin:0}
 /* Status text may wrap here instead of truncating: a toolbar row is short, and
    「已导出」「等待扫码」 are the whole message — an ellipsis would eat it. */
 .dsm-workbuddy-pool-tools .dsm-workbuddy-bar-status{white-space:normal}
-.dsm-workbuddy-pool-set{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:12px 14px;border-top:1px solid var(--dsw-alias-border-l1,#2c2d31)}
+.dsm-workbuddy-pool-set{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:14px 16px;border-top:1px solid var(--dsw-alias-border-l1,#2c2d31)}
 .dsm-workbuddy-pool-set:first-child{border-top:0}
-.dsm-workbuddy-pool-set-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.dsm-workbuddy-pool-set-copy{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .dsm-workbuddy-pool-set-copy b{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary,#e6e6e6)}
-.dsm-workbuddy-pool-set-copy span{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#999)}
+.dsm-workbuddy-pool-set-copy span{font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#999)}
 .dsm-workbuddy-pool-set-ctl{flex:none;display:flex;align-items:center;gap:8px}
 .dsm-workbuddy-pool-num{width:74px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2,#3a3d45);border-radius:8px;background:var(--dsw-alias-bg-layer-3,#2a2c33);color:var(--dsw-alias-label-primary,#e6e6e6);font:inherit;font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
 .dsm-workbuddy-pool-select{max-width:260px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2,#3a3d45);border-radius:8px;background:var(--dsw-alias-bg-layer-3,#2a2c33);color:var(--dsw-alias-label-primary,#e6e6e6);font:inherit;font-size:13px;cursor:pointer}
@@ -1309,7 +1332,7 @@ export const WORKBUDDY_CARD_CSS = `
  * edit real used to sit at its very bottom — off-screen at the moment the user
  * finished editing, and invisible entirely in a screenshot. Opaque, because
  * content scrolls under it. */
-.dsm-workbuddy-pool-save-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--dsw-alias-border-l2,#36373b);padding-top:12px;position:sticky;bottom:0;z-index:2;padding-bottom:8px;background:var(--dsw-alias-bg-layer-3,#2a2c33)}
+.dsm-workbuddy-pool-save-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--dsw-alias-border-l2,#36373b);padding-top:16px;position:sticky;bottom:0;z-index:2;padding-bottom:10px;background:var(--dsw-alias-bg-layer-3,#2a2c33)}
 .dsm-workbuddy-pool-save-buttons{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:none}
 .dsm-workbuddy-pool-conflict{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 13px;border-radius:10px;background:rgba(245,158,11,.08);border:1px solid var(--dsw-alias-state-warn-primary,#f59e0b)}
 .dsm-workbuddy-pool-pending{flex:none;align-self:center;font-size:12px;line-height:17px;color:var(--dsw-alias-state-warn-primary,#f59e0b)}
@@ -1320,7 +1343,7 @@ export const WORKBUDDY_CARD_CSS = `
 .dsm-workbuddy-pool-log-head{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;background:var(--dsw-alias-bg-layer-3,#2a2c33);border-bottom:1px solid var(--dsw-alias-border-l1,#2c2d31);font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary,#c6c9d0)}
 .dsm-workbuddy-pool-log-clear{padding:2px 10px;font-size:12px}
 .dsm-workbuddy-pool-log-body{max-height:186px;overflow-y:auto}
-.dsm-workbuddy-pool-log-row{display:flex;gap:10px;padding:7px 14px;border-top:1px solid var(--dsw-alias-border-l1,#2c2d31);font-size:12px;line-height:18px}
+.dsm-workbuddy-pool-log-row{display:flex;gap:10px;padding:8px 16px;border-top:1px solid var(--dsw-alias-border-l1,#2c2d31);font-size:12px;line-height:18px}
 .dsm-workbuddy-pool-log-row:first-child{border-top:0}
 .dsm-workbuddy-pool-log-time{flex:none;color:var(--dsw-alias-label-tertiary,#999);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .dsm-workbuddy-pool-log-text{min-width:0;overflow-wrap:anywhere}
@@ -1352,7 +1375,7 @@ export const WORKBUDDY_CARD_CSS = `
  * shrunken button is unclickable. */
 .dsm-workbuddy-pool-row-actions{grid-area:actions;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;align-items:center;flex:none;justify-self:end;align-self:baseline;max-width:100%}
 .dsm-workbuddy-pool-row-actions .dsm-workbuddy-pool-small-btn{white-space:nowrap}
-.dsm-workbuddy-pool-row-actions .dsm-workbuddy-pool-small-btn{padding:2px 10px;font-size:12px}
+.dsm-workbuddy-pool-row-actions .dsm-workbuddy-pool-small-btn{padding:3px 11px;font-size:12px}
 /* The picker's cap, narrowed on a phone. NOTE this @media measures the VIEWPORT,
    which is why it is the only rule left here that is allowed to: it exists for
    the Plugins page at phone width, where the viewport IS the constraint. The
@@ -1448,7 +1471,7 @@ export const WORKBUDDY_CARD_CSS = `
    这个类同时被用在 <p> 与 <span> 上，而 <p> 在宿主里带默认段落样式，于是
    同一句说明在两处会长成两种大小（实测截图里 SDK 那两段比周围 12px 的辅助
    文字大了一圈，正是这个原因）。全仓其它 hint 类都写了 12px/18px，这里补齐。 */
-.dsm-workbuddy-hint{color:var(--dsw-alias-label-tertiary,#999);font-size:12px;line-height:18px}
+.dsm-workbuddy-hint{color:var(--dsw-alias-label-tertiary,#999);font-size:12px;line-height:19px}
 /* The transfer dialog is deliberately a block: it holds a scrollable account
    list and per-entry checkboxes, which cannot live in a one-row bar. */
 .dsm-workbuddy-transfer-dialog{margin-top:8px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2,#3a3d45);border-radius:10px;background:var(--dsw-alias-bg-secondary,transparent)}
