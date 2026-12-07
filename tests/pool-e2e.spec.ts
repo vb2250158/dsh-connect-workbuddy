@@ -20,6 +20,7 @@ import { WORKBUDDY_POOL_PATH, WORKBUDDY_USAGE_PATH } from '../src/status-paths.t
 import { WorkBuddyUpstreamClient } from '../src/upstream.ts'
 import { readPoolProbes, writePoolProbes } from '../src/account-pool-store.ts'
 import { exclusionOf } from '../src/account-pool.ts'
+import { readAutoCheckinState } from '../src/auto-checkin-store.ts'
 import * as Shim from '../src/shim.ts'
 
 /** Mounted context; disposed after each test. */
@@ -1187,6 +1188,10 @@ describe('the automatic check-in: the poll finds an unchecked account and claims
       } } })
       await waitFor(async () => claimed && (await readPoolProbes('cn'))[accountId] === undefined,
         'automatic check-in to reconcile the depleted state')
+      // Reconciliation precedes the final progress write. Keep the fixture
+      // home active until the tick has persisted its result there.
+      await waitFor(async () => (await readAutoCheckinState('cn'))?.doneAccountIds.includes(accountId) === true,
+        'automatic check-in to persist the depleted account’s progress')
       expect(credits).toHaveBeenCalled()
       expect(modelRequests).toBe(0)
     } finally {
@@ -1243,7 +1248,8 @@ describe('the automatic check-in: the poll finds an unchecked account and claims
           },
         },
       })
-      await waitFor(async () => claims > 0, 'the automatic check-in to claim')
+      await waitFor(async () => claims > 0 && (await readAutoCheckinState('cn'))?.doneAccountIds.includes(accountId) === true,
+        'the automatic check-in to claim and persist the outcome')
       // The status read came FIRST — the claim is not blind. That ordering is the
       // idempotency guarantee: a blind claim would be a second write path.
       expect(statusReads).toBeGreaterThan(0)

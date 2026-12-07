@@ -1,5 +1,45 @@
 # Changelog
 
+## 5.38.6-fork.1 (2026-12-08)
+
+- 合入上游 5.38.4 至 5.38.6，保留 Windows 源码宿主、桌面端发现和 Web 设置行为。
+
+## 5.38.6 (2026-12-08)
+
+### WSL 下识别桌面端 5.12.x 版本化安装布局（#381/#382）
+
+桌面端 5.12.x 起安装根下的 `WorkBuddy.exe` 退化为 .NET 启动器，真 Electron 本体在 `versions/<版本>/WorkBuddy-app.exe`。#355 的版本化校正只按执行平台 `win32` 启用，而 WSL 的执行平台恒为 linux，于是发现流程拿到启动器：凭据解不出密钥（加密凭据不可用）、设备 SDK 找不到，界面表现为「未登录 / 没装桌面端」——这是 #334 拆开「执行平台 / 宿主环境」后剩下的同类残留。
+
+给版本化校正加可选路径形状参数（默认 `win32`，native/Windows 分支逐字节不变），WSL 宿主用 POSIX 形状调用（候选本身是 `/mnt/c/…`，用 `win32.join` 拼会变成不存在的 `\mnt\c\…`）；真本体排在启动器前、同一安装根只贡献一条；manifest 里的 `executable` 是 Windows 形态的**数据**，取文件名固定用 `win32.basename`（它认 `/`，POSIX basename 在 WSL 上会把整条 `C:\…\WorkBuddy-app.exe` 当文件名而匹配失败）。候选按进程缓存一次，probe 独立注入、不复用挂载表/Users 的测试注入点。
+
+**测试**：`tests/host-environment.spec.ts` 4 条新增用例（两条解析路线、扁平安装回归、未注入时旧行为逐字一致、候选只解析一次），变异（WSL 形状改回 `win32`）使 2 条变红。全量 `pnpm run check` 4217 项通过。
+
+## 5.38.5 (2026-12-07)
+
+### 测试到已下线模型不再清空账号池（#379）
+
+持久化的 `lastCatalog` 快照可能留着上游已下线的模型 id（如 hy3-x）。测试按钮选中它时，上游对每个账号都回业务码 `11102 service info not found`，旧逻辑把它落入普通 `client`（400 默认）→ `failed` → 全池账号被排除、卡片显示「无可用账号」；而正常会话走另一个在用的模型 id，完全无感。
+
+新增 `model_not_found` kind / `model-not-found` probe outcome：`exclusionOf` 对它返回 `undefined`（账号不排除、不冷却，与 `channel-rejected` 同等——这是模型/请求的问题，换账号无意义），`isFailoverWorthy` 排除它（真实会话打到下线模型时不再遍历账号池白花钱），卡片显示「该模型上游已下线（11102）——请换一个在用的测试模型，账号本身没问题」（warn 而非 bad）。真实 404 路由未命中仍归 `not-found`，不受影响。
+
+**测试**：`tests/issue379-retired-model.spec.ts` 4 项，变异（去掉 11102 按码分类）使 2 条变红。
+
+### 连签部分成功不再整行记 done（#380，#378 的补强）
+
+同一账号多个可领档位时，先领成功一个、再因临时错误失败，旧逻辑仍把整行标 `done`，剩余档位当天不再自动补领。`redeemGrowthAll` 现在部分成功返回 `failed`、保留已到账 credit 与成功档位、失败原因写进 message；下一轮重读上游只补领剩余档位，已成功的不会重复领取。2 条新测试串起全链路（写入序列 `7d → 14d（失败）→ 14d（重试成功）`），变异（部分成功无条件改回 done）使 2 条变红。
+
+全量 `pnpm run check` 4213 项通过。
+
+## 5.38.4 (2026-12-07)
+
+### 连签奖励不再因兑换 tick 抢跑而空跑一整天（#378）
+
+后台的 `growth-redeem` tick 与签到 / 点亮 tick 各自是独立 0ms 定时器，同一毫秒起跑；而连签的「今天」要靠点亮活跃才算数，所以兑换读 streak 时当天往往还没解锁、`skipped`。旧逻辑把 `skipped` / `failed` 一视同仁记进 `doneAccountIds`（`failures` 写死 0），于是空跑一次就把当天唯一自动机会废掉，之后每 30 分钟的 tick 都因 targets 为空早退——每逢档位解锁日（7/14/28 天）必犯，直到用户手点才领到。
+
+新增 `settledGrowthIds(rows, cap)`：只有真正达成的账号才进 done——`growth-redeem` 的 `skipped`（档位未解锁）与 `failed` 不记 done、留待下一拍重试；`growth-activity` 的 `skipped`（already active）仍记 done（已达成目的，不该反复试）。不需要强行串行 tick，时序问题被「下一拍重试」自然消化。卡片界面不变，仍只显示「已兑换/已点亮 X/Y」。
+
+**测试**：`tests/issue378-skip-not-done.spec.ts` 4 项，变异（把 skipped redeem 也算 settled）使测试变红。全量 `pnpm run check` 4207 项通过。
+
 ## 5.38.3-fork.1 (2026-12-07)
 
 - 合入上游 5.38.3 的倍率刷新、批量凭据续期、长会话和媒体工具更新。
