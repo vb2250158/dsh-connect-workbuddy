@@ -1715,8 +1715,11 @@ describe('the pool section and the card share one refresh path (M-4 / L-5)', () 
     // The account that just failed must not be offered again.
     expect(policy, 'the tried set is not consulted').toContain('tried')
     // Candidates are read WITHOUT touching the selection: `resolve()` would move
-    // the user's choice, the one thing failover must never do.
-    expect(policy, 'candidates are read through the wrong accessor').toContain('credentialFor(')
+    // the user's choice, the one thing failover must never do. `credentialForUse`
+    // refreshes an expired token on demand (#373) but still never changes the
+    // selection, so it satisfies the same contract.
+    expect(policy, 'candidates are read through the wrong accessor')
+      .toMatch(/credentialFor(?:Use)?\(/)
     expect(policy, 'the policy resolves the selection instead of borrowing a candidate')
       .not.toContain('resolve()')
   })
@@ -2095,9 +2098,8 @@ describe('request recovery regression boundaries', () => {
       await writePoolProbes('cn', { [ids[0] as string]: { outcome: 'out-of-credit', atMs: Date.now() - 1000 } })
       const options = shim.mock.calls[0]![0]
       task = options.prepareAccount!().then(() => { completed = true })
-      await waitFor(async () => release !== undefined || completed, 'audit balance query starts')
-      await new Promise(resolve => setTimeout(resolve, 100))
-      expect(completed, 'a healthy pool member exists, but preparation waits for the depleted member').toBe(true)
+      await waitFor(async () => release !== undefined, 'depleted account balance query starts')
+      await waitFor(async () => completed, 'healthy account is selected while the depleted balance query stays pending')
     } finally {
       release?.()
       await task
