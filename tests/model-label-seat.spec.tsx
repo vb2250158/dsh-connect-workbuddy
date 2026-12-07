@@ -28,9 +28,11 @@
  * Both are exercised against the REAL `SlotCore` from
  * `@deepseek-ai/dsh-client-ui-slots`, declared both ways, so the constraints
  * under test are the host's rather than this suite's invention.
+ * The source entry exposes the class directly. The package root is a Host
+ * loader stub; the built Client entry registers a browser module.
  */
 import { describe, expect, it } from 'vitest'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/src/client/index.ts'
 import { declaredSlotKind, type ModelLabelSeatKind, modelLabelSeats, registerModelLabelSeats } from '../src/client/model-label-seat.ts'
 import { MODEL_LABEL_PRIORITY, WORKBUDDY_PROVIDER_IDS, WorkBuddyModelLabel } from '../src/client/WorkBuddyModelLabel.tsx'
 
