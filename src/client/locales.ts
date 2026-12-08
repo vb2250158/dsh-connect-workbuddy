@@ -151,8 +151,10 @@ export const en = {
   'row.cardCrashed': 'The configuration area failed to render.',
   'row.cardCrashedHint': 'The model provider itself is unaffected — chat and credits keep working. Quote the line above in a bug report.',
   'row.modelsTitle': 'Models',
-  // #371: makes clear that saving an empty selection RESTORES the default.
-  'row.modelsEmptyHint': 'Save with nothing ticked = restore the default: every model is offered, including new ones from upstream.',
+  // #371/#377: state the SEMANTICS, not the gesture. "Save with nothing ticked"
+  // reads as an odd special action; the rule is simply that an empty selection
+  // means all models are on, and ticking picks just those (issue #377).
+  'row.modelsEmptyHint': 'All models are enabled by default; tick any models to enable only those ticked. New models from upstream are enabled automatically.',
   // Shown in the section header while the list is COLLAPSED. The save/discard
   // buttons live inside the fold, so without this a user could hide their own
   // unsaved edits behind it with nothing on screen saying so.
@@ -423,6 +425,8 @@ export const en = {
   'row.poolExcludedRateLimited': 'Rate limited',
   'row.poolExcludedModelBusy': 'Model busy',
   'row.poolExcludedOutOfCredit': 'Out of credits',
+  // #376: proactive safety-line exclusion — credits remain, just under the floor.
+  'row.poolExcludedBelowFloor': 'Below credit safety line',
   'row.creditCheckinTomorrow': 'Retry after tomorrow’s check-in',
   'row.creditCheckinRetry': 'Retry after check-in',
   'row.creditAwaitReplenishment': 'Awaiting credit replenishment',
@@ -471,6 +475,10 @@ export const en = {
   'row.poolTargetLabel': 'Model in use (whole pool)',
   'row.poolTargetHint': 'The model you are using here, and the one every test measures each row with. Per-model quota means these are the same thing: a row can only be reported usable if THIS model answers. Auto follows whatever model your chats actually use.',
   'row.poolTargetAutoOption': 'Auto — follow the model I chat with',
+  // #376: credit safety line — proactive exclusion before an account is drained
+  // to the point the upstream sends the user an SMS.
+  'row.poolCreditFloorLabel': 'Credit safety line',
+  'row.poolCreditFloorHint': 'Skip an account whose last-read balance is below this value, so it is not drained to the point WorkBuddy texts you. 0 disables it. A failed balance read never excludes anyone; a daily reset lifts the line automatically.',
   'row.poolProbeSizeLabel': 'Test request size',
   'row.poolProbeSizeHint': 'How much text a test sends. The upstream refuses a request once it grows past roughly 20K–30K tokens, so a test smaller than your real conversations answers "usable" for an account that would refuse them. Bigger tests are more truthful but cost more credit each.',
   'row.poolProbeSizeDefault': 'Default (25K)',
@@ -1014,8 +1022,9 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   'row.cardCrashed': '配置区渲染失败。',
   'row.cardCrashedHint': '模型服务本身未受影响，对话与积分仍可用。反馈问题时请附上上面这行。',
   'row.modelsTitle': '模型',
-  // #371：说明「全部取消」不是禁用所有模型，而是回到默认。
-  'row.modelsEmptyHint': '全部取消后保存 = 恢复默认：所有模型可用，上游上新模型也会自动出现。',
+  // #371/#377：说明语义而非动作——「全部取消后保存」像个特殊操作，
+  // 实际规则就是不勾选=全部启用、勾选=只启用勾选的（issue #377）。
+  'row.modelsEmptyHint': '默认所有模型启用；若勾选模型，则只启用勾选中的模型。上游上新模型也会自动启用。',
   // 折叠态显示在标题行。保存/放弃按钮在折叠区里面，没有这个提示，用户会把
   // 自己未保存的改动藏到折叠后面，而界面上什么都不说。
   'row.modelsDirty': '有未保存的修改',
@@ -1265,6 +1274,8 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   'row.poolExcludedRateLimited': '被限流',
   'row.poolExcludedModelBusy': '模型繁忙',
   'row.poolExcludedOutOfCredit': '积分耗尽',
+  // #376：主动安全线排除——还有积分，只是低于用户设的下限。
+  'row.poolExcludedBelowFloor': '低于积分安全线',
   'row.creditCheckinTomorrow': '明日签到后重试',
   'row.creditCheckinRetry': '签到后重试',
   'row.creditAwaitReplenishment': '等待积分补充',
@@ -1310,6 +1321,9 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   'row.poolTargetLabel': '当前使用模型（全池统一）',
   'row.poolTargetHint': '你在这里使用哪个模型，测试就逐个账号测哪个。按模型分的额度让这两件事本来就是一回事：只有这个模型能应答，某行才算可用。「自动」跟随你聊天时实际用的模型。',
   'row.poolTargetAutoOption': '自动 —— 跟随我聊天的模型',
+  // #376：积分安全线——账号被花到见底前主动避开，避免上游给用户发短信。
+  'row.poolCreditFloorLabel': '积分安全线',
+  'row.poolCreditFloorHint': '剩余积分低于此值的账号在选号时跳过，避免被打到见底触发短信。0 表示关闭。余额读不到时不会误判；每日重置后自动解除。',
   'row.poolProbeSizeLabel': '测试请求体积',
   'row.poolProbeSizeHint': '测试时发送多少文本。上游在请求大约超过 2 万～3 万 token 时会开始拒绝，所以测试体积若小于你真实对话的体积，就会出现「测出可用、实际一发就被限」。体积越大测得越准，但每次测试消耗的积分也越多。',
   'row.poolProbeSizeDefault': '默认（2.5 万）',

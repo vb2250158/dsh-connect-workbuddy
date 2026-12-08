@@ -19,7 +19,7 @@
  * buffered the body would report the parse duration and still look plausible;
  * that is the specific defect these cases are written to catch.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   TPS_PROBE_MAX_TOKENS,
   TPS_PROBE_RUNS,
@@ -98,26 +98,29 @@ describe('the request shape', () => {
 
 describe('the stream reader times the interval it is given', () => {
   it('measures the gap between the FIRST and LAST content chunk', async () => {
-    // Three content frames 60ms apart: the span between the FIRST and the LAST is
-    // TWO gaps = ~120ms, not three. (Getting this wrong in the test is how a
-    // reader that counted chunk COUNT as duration would slip through.)
-    const stream = streamOf([frame('a'), frame('b'), frame('c'), usageFrame(3)], 60)
-    const reading = await readTimedStream(stream, Date.now())
-    expect(reading.outputTokens).toBe(3)
-    expect(reading.generationMs).toBeGreaterThanOrEqual(100)
-    expect(reading.generationMs).toBeLessThan(160)
+    vi.useFakeTimers()
+    try {
+      const stream = streamOf([frame('a'), frame('b'), frame('c'), usageFrame(3)], 60)
+      const result = readTimedStream(stream, Date.now())
+      await vi.runAllTimersAsync()
+      expect(await result).toMatchObject({ outputTokens: 3, generationMs: 120 })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('derives tokens/second from that span, not from the whole request', async () => {
-    const stream = streamOf([frame('a'), frame('b'), frame('c'), frame('d'), usageFrame(40)], 50)
-    const sample = summarizeTps('hy3', [await readTimedStream(stream, Date.now())], 1)
-    // 40 tokens over ~150ms of generation ≈ 267 tok/s. If the reader timed the
-    // whole request instead, the generation span would still be the same — the
-    // point is that it EXCLUDES the connect phase, so the number is a rate and
-    // not an average that includes waiting.
-    expect(sample.tokensPerSecond).toBeGreaterThan(200)
-    expect(sample.tokensPerSecond).toBeLessThan(400)
-    expect(sample.complete).toBe(true)
+    vi.useFakeTimers()
+    try {
+      // The connection opened 400ms before the first frame arrived.
+      const stream = streamOf([frame('a'), frame('b'), frame('c'), frame('d'), usageFrame(40)], 50)
+      const result = readTimedStream(stream, Date.now() - 400)
+      await vi.runAllTimersAsync()
+      const sample = summarizeTps('hy3', [await result], 1)
+      expect(sample).toMatchObject({ tokensPerSecond: 267, timeToFirstTokenMs: 400, complete: true })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('ignores reasoning deltas, so a thinking model is not reported as fast', async () => {
