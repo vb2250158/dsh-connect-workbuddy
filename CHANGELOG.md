@@ -1,5 +1,29 @@
 # Changelog
 
+## 5.38.12-fork.1 (2026-12-10)
+
+- 合入 Hy4 图片默认能力及冷却期满的账号状态修正，保留 Windows 源码宿主与账号池定制。
+
+## 5.38.12 (2026-12-09)
+
+### 冷却过期后 `unavailable` / `failed` 不再显示过期失败文案（#389）
+
+账号池判定是对的：`unavailable` / `failed`（DNS ENOTFOUND 等传输失败）带 `TRANSPORT_COOLDOWN_MS` 自愈时钟，`exclusionOf` 在到期那刻就返回 undefined、账号回到候选池。但面板三处渲染（`availabilityLine` / `availabilityMark` / `stateTone`）的「冷却过期即静默」白名单只列了 `rate-limited` / `model-busy`，漏了这两个传输类 outcome——于是功能上早已恢复的账号，界面仍用现在时显示「连不上上游——上游没有给出可用答复」，且不带时间、无法看出是昨天的测量。
+
+三处统一补齐：过期后不给 verdict、不给 mark、点转灰（unknown）；仍在冷却中的行照常显示倒计时与警示色；额度耗尽 / 凭据拒绝等非自愈 verdict 不受影响（仍说出「需要充值 / 重新登录」）。
+
+**测试**：`tests/account-state.spec.ts` 新增 #389 用例（三处静默、冷却未过仍显示、点色），共 21 项；变异（把 unavailable 移出自愈集合）使该条变红。全量 `pnpm run check` 4233 项通过。
+
+## 5.38.11 (2026-12-09)
+
+### Hy4 全系列（含 flash）默认支持图片
+
+按用户明确要求，Hy4 家族所有变体（`hy4free` / `hy4std` / `hy4flash-free` / `hy4-preview*` / `hy4std-x` 等任何 `hy4` 开头的 id）默认预勾选图片。Hy4 GA 起全系引入视觉，此前核验表按「精确 id、不猜」只列了两个 GA id，新增的 flash 等变体会以 `unknown` 默认不勾、让用户以为模型不支持图片（#255/#377 同类）。现对**仅 Hy4 这一族**放宽为家族规则，经 `nativeModalityOf` 生效；`imageDefaultFor` 改走 `nativeModalityOf`（原先直接查精确表，会漏掉家族规则）。
+
+**范围严格限定**：Hy3 不受影响（`hy3` 仍为文档确认的 `text`、`hy3-x` 等仍 `unknown`），其它家族不放宽；平台显式 `supportsImages: false` 仍一票否决。更新了 `docs/DESIGN.md` 的核验表说明与 `tests/native-modality.spec.ts`。
+
+**测试**：13 项（含全 Hy4 家族 multimodal、Hy3 不变、平台否决）；变异（去掉家族规则）使该条变红。全量 `pnpm run check` 4232 项通过。
+
 ## 5.38.10-fork.1 (2026-12-09)
 
 - 合入上游 5.38.7 至 5.38.10，保留 Windows 源码宿主、桌面端发现和 Web 设置行为。
