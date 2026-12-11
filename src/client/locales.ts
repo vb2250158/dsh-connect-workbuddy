@@ -496,6 +496,14 @@ export const en = {
   // does not tell a user that a background job will write to their account.
   'row.poolAutoCheckin': 'Check in automatically each day',
   'row.poolAutoCheckinHint': 'On: the plugin claims the daily check-in for the accounts checked into this pool, once a day, in the background. It reads first and never re-claims an account already checked in, so a restart cannot double-claim. Off: nothing runs until you press the button. A missed day resets the streak.',
+  // A peer of the switches around it, so the copy names what it does rather than
+  // its relation to check-in: it renews EVERY pooled account, consumer and
+  // enterprise alike, and it keeps running on days when the rewards are settled.
+  // The margin is 5 days OR a quarter of the token's own lifetime, whichever
+  // comes first — stated in days here because that is what a user can reason
+  // about, and the ratio only matters for a token that is not 28 days long.
+  'row.poolRefreshCredentials': 'Refresh credentials close to expiry',
+  'row.poolRefreshCredentialsHint': 'On: a background pass refreshes any pooled sign-in within 5 days of expiry, or within a quarter of its own lifetime when that comes first. Nothing due means no request.',
   // Growth center (issue #286) — both switches opt-in, both regions.
   'row.poolGrowthRedeem': 'Redeem growth rewards automatically',
   'row.poolGrowthRedeemHint': 'On: once a day the plugin redeems any streak tier the gateway marks available, for each pooled account. Locked tiers are skipped, so repeat runs write nothing. Available in both regions.',
@@ -699,6 +707,7 @@ export const en = {
   'row.modelToolsHint': 'These three decide what the model may DO on this tab: which commands it can run, and whether it can spend credits generating images or video. Each takes effect on the click.',
   'row.webSearchLabel': 'Use WorkBuddy for web search',
   'row.webSearchHint': 'Registers a WorkBuddy-backed provider for DSH\'s web_search, using this plugin\'s signed-in account (fast snippets; enable agentic mode in the plugin config for a cited synthesis). You still have to pick it in DSH\'s web-search settings. Off by default.',
+  'row.webSearchTakeoverFailed': 'WorkBuddy search is on, but DSH is still using the previous search provider. Open DSH web-search settings and select the WorkBuddy provider manually.',
   'row.channelRejectHint': 'One switch, on its own because it is the only one here that spends a real request every time it fires. Read its description before turning it on.',
   'row.sidebarPanelLead': 'Where the card itself appears. This one only affects navigation — it changes no request and spends nothing.',
   'row.upstreamHint': 'These change what the gateway sees, not which provider serves the call. All of them are sampled when the plugin mounts, so reload the plugin (or restart DSH) after changing one.',
@@ -1341,6 +1350,17 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   // 自动签到（issue #191）。默认关，且标题写的是「它会做什么」而不是功能名。
   'row.poolAutoCheckin': '每天自动签到',
   'row.poolAutoCheckinHint': '开启：插件在后台为勾选进池的账号领取每日签到，一天一次。它先读状态、已签到的不重复领取，所以重启也不会多领。关闭：不点按钮就什么都不会发生。漏一天会断连签。',
+  // 与相邻的开关同级，所以文案直接说它做什么，而不是它和签到的关系：它对池内
+  // 全部账号生效（个人与企业都算），且在奖励都已结算的日子照样运行。续期余量是
+  // 「5 天」或「寿命的四分之一」取更早者，这里只写天数，因为比例只对非 28 天
+  // 寿命的 token 才有区别。
+  //
+  // 用词与另外三个开关对齐：动词都带「自动」，动作叫「刷新」（与英文 Refresh 和
+  // 仓库既有的 refresh 译法一致；「续期」在本仓库专指月度套餐重新计时）。
+  // 「登录」而不是「凭据」：卡片其他地方（「登录有效期至」「它保留自己的登录
+  // 状态」）就是这么称呼这件事的，用户更能直接想到过期会发生什么。
+  'row.poolRefreshCredentials': '自动刷新即将过期的登录',
+  'row.poolRefreshCredentialsHint': '开启：后台轮次会刷新池内距到期不足 5 天、或不足自身寿命四分之一的登录凭据（取更早者）。没有需要刷新的账号时不发请求。',
   // 成长中心（issue #286）：两个开关均默认关闭，两个区都可用。
   'row.poolGrowthRedeem': '自动兑换成长奖励',
   'row.poolGrowthRedeemHint': '开启：插件每天为池内每个账号兑换上游标记为可领的连签档位，已锁的档位跳过，因此重复运行不会重复写。国内版与国际版均可用。',
@@ -1527,6 +1547,7 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   'row.modelToolsHint': '这三项决定模型在这个 tab 上能「做」什么：能跑哪些命令，以及能不能花积分生图、生视频。点一下即生效。',
   'row.webSearchLabel': '让 DSH 网页搜索走 WorkBuddy',
   'row.webSearchHint': '给 DSH 的 web_search 注册一个用本插件登录态的搜索提供方（默认约 1 秒的结构化摘要；综述模式在插件配置里开）。开启时会同时把宿主的网页搜索提供方自动切到它，关闭时自动恢复。默认关闭。',
+  'row.webSearchTakeoverFailed': 'WorkBuddy 搜索已开启，但 DSH 仍在使用原来的搜索提供方。请打开 DSH 的网页搜索设置，手动选择 WorkBuddy 提供方。',
   'row.channelRejectHint': '单独一项，因为这里是唯一「每触发一次就真花一次请求」的开关。开启前请读完它的说明。',
   'row.sidebarPanelLead': '卡片本身出现在哪。这一项只管导航，不改任何请求、不花任何额度。',
   'row.upstreamHint': '这一组改的是网关看到什么，不是由哪个 provider 提供服务。四项都在插件挂载时采样，改完需重载插件或重启 DSH。',

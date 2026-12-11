@@ -68,6 +68,7 @@ import {
 } from './pool-state.ts'
 import { isFileContentionWriteError, writePoolPreferences } from './account-selection.ts'
 import type { WorkBuddyAccountScope } from './account-selection.ts'
+import { regionsMapOf } from '../status-paths.ts'
 
 /** One line in the pool's activity log. */
 interface PoolLogEntry {
@@ -124,6 +125,14 @@ export interface PoolPreferences {
   growthRedeem: boolean
   /** Auto-light "active today" via ACP (issue #286). Draft, opt-in. */
   growthActivity: boolean
+  /**
+   * Refresh credentials near expiry on a background pass. Draft, opt-OUT.
+   *
+   * A peer of the three reward switches, not a sub-option of check-in: it covers
+   * every pool member (consumer and enterprise alike) and runs on its own clock,
+   * so it keeps working on days when the rewards were already settled.
+   */
+  refreshCredentials: boolean
   /**
    * Per-account test model, keyed by account id (issue #61).
    *
@@ -407,15 +416,34 @@ export function AccountPool(props: AccountPoolProps): ReturnType<typeof h> | nul
 
   const saved: PoolPreferences = {
     enabled: pool?.enabled ?? false,
-    // Falls back to the STALE id, not to ''. When the saved model has left the
-    // catalog the Host reports it as `staleTargetModelId` and omits
-    // `targetModelId` (so an unguarded caller cannot test it). Reading that as
-    // '' here would make the controlled select display "auto" while the disk
-    // still holds the old id — and the next save would then write '' back,
-    // silently destroying the user's choice. Carrying the stale id keeps the
+    // Read the RAW stored preference from the settings scope, not the Host's
+    // resolved `pool.targetModelId`.
+    //
+    // WHY: in automatic mode the Host resolves a model to TEST with (the model
+    // in use, or a free stand-in) and reports it as `targetModelId`, while the
+    // persisted preference is `''`. Using that resolved id as the draft baseline
+    // made the controlled select render a concrete model for a profile saved as
+    // automatic, and made the draft dirty again right after every save — so
+    // "automatic" could never be saved: the card showed a model, the disk held
+    // '', and the next save wrote the model back.
+    //
+    // The scope is the same source `writePoolPreferences` commits to, so the
+    // baseline now matches what was actually persisted. Falls back to the Host
+    // value when the scope is unavailable (a read-only card still renders) and
+    // keeps the STALE id when the saved model has left the catalog: reading that
+    // as '' would show "auto" while the disk holds the old id, and the next save
+    // would silently destroy the user's choice. Carrying the stale id keeps the
     // display, the draft and the disk in agreement; the explicit "switch back
     // to automatic" button is what clears it, as a deliberate act.
-    targetModelId: pool?.targetModelId || pool?.staleTargetModelId || '',
+    targetModelId: (() => {
+      const regionState = regionsMapOf(settingsScope?.getSnapshot().value)[region]
+      const stored = typeof regionState === 'object' && regionState !== null && !Array.isArray(regionState)
+        ? (regionState as { pool?: { targetModelId?: unknown } }).pool
+        : undefined
+      const persisted = stored?.targetModelId
+      if (typeof persisted === 'string') return persisted
+      return pool?.targetModelId || pool?.staleTargetModelId || ''
+    })(),
     // `0` (unset) is carried as-is rather than resolved to 25000 here: the
     // dropdown needs to show "默认" for someone who never chose, and writing the
     // resolved number back on the next save would silently convert "I never
@@ -433,6 +461,10 @@ export function AccountPool(props: AccountPoolProps): ReturnType<typeof h> | nul
     autoCheckin: pool?.autoCheckin === true,
     growthRedeem: pool?.growthRedeem === true,
     growthActivity: pool?.growthActivity === true,
+    // `!== false`, not `=== true`: this one is opt-OUT, so an absent key (an
+    // older Host, or a profile written before the field existed) must read as
+    // ON — the same value the config schema defaults to.
+    refreshCredentials: pool?.refreshCredentials !== false,
     // Copied verbatim (issue #61), including entries whose model has left the
     // catalog: the host keeps them for the same reason, and dropping one here
     // would make the next Save delete the user's choice.
@@ -478,6 +510,7 @@ export function AccountPool(props: AccountPoolProps): ReturnType<typeof h> | nul
     || draft.autoCheckin !== saved.autoCheckin
     || draft.growthRedeem !== saved.growthRedeem
     || draft.growthActivity !== saved.growthActivity
+    || draft.refreshCredentials !== saved.refreshCredentials
   )
 
   /**
@@ -1599,6 +1632,31 @@ export function AccountPool(props: AccountPoolProps): ReturnType<typeof h> | nul
             autoCheckinStatus,
           )
         : null,
+      // CREDENTIAL RENEWAL: a PEER of the three reward jobs, not a sub-option of
+      // any of them. The reward jobs all target consumer accounts (an enterprise
+      // account has no check-in — that is exactly what `enterprise` in the auth
+      // store means), while renewal is about keeping a credential sendable, which
+      // every pool member needs. Its own clock, so it also keeps running on days
+      // when every reward was already settled. Same DOM shape and the same
+      // "draft until Save" rule keep the four switches one visual family.
+      h('div', { className: 'dsm-workbuddy-pool-auto-checkin' },
+        h('div', { className: 'dsm-workbuddy-pool-switchrow' },
+          h('label', { className: 'sw' },
+            h('input', {
+              type: 'checkbox',
+              checked: active.refreshCredentials,
+              disabled: !canEditPool,
+              onChange: (event: { currentTarget: { checked: boolean } }) => {
+                const next = event.currentTarget.checked
+                editDraft(current => ({ ...current, refreshCredentials: next }))
+              },
+            }),
+            h('span', { className: 'sw-track' }),
+          ),
+          h('b', { className: 'dsm-workbuddy-pool-modebar-label' }, t('row.poolRefreshCredentials')),
+        ),
+        h('p', { className: 'dsm-workbuddy-pool-note' }, t('row.poolRefreshCredentialsHint')),
+      ),
       // GROWTH CENTER (issue #286): two opt-in background jobs, BOTH regions.
       // Same DOM shape as the check-in switch, same "draft until Save" rule. Kept
       // separate from check-in because the growth API exists in both regions —
