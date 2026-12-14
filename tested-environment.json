@@ -6,10 +6,10 @@
   "node": "24.22.3",
   "pnpm": "11.28.5",
   "core": {
-    "repository": "vb2250158/deepseek-harness",
-    "commit": "31efcc666d98e132c57d7ae2eb91558a8afde312",
-    "version": "0.2.3-alpha.4"
+    "repository": "deepseek-ai/deepseek-harness",
+    "commit": "5cbf6b8d614020bb10f4c1343b0f26c61a40767f",
+    "version": "0.3.0-rc.2"
   },
   "installation": "Fixed Git commit with prepare. Source Web smoke links the built candidate using the declared host.",
-  "adoption": "Candidate validation; formal adoption is recorded by the environment owner"
+  "adoption": "Candidate CI target. The published RC.2 SDK regression and build passed. Source Web and formal adoption are recorded separately."
 }

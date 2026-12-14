@@ -62,8 +62,8 @@ dsh plugin --profile desktop exec dsh-connect-workbuddy doctor   # 第一行确�
 
 ### 受支持的宿主范围
 
-本插件要求 DSH `0.1.7-rc.1` 及以上，上界为 `<0.3.0-0`（`0.3.0` 线明确拒绝）。
-随包门禁逐条核对 `dsh-*` peer 范围，任一条不满足就会跳过整个组合包。
+本插件要求 DSH `0.1.7-rc.1` 及以上，宿主上界为 `<0.4.0-0`。0.3.0 RC 使用 React 19，`SlotCore` 从浏览器 `/client` 入口加载。
+宿主通过 `engines.dsh` 核对精确版本。各个 `dsh-*` peer 为依赖解析保留历史范围，且上界为 `<0.4.0-0`。
 完整版本判定表与预发布说明见[安装 · 受支持的宿主范围](docs/README/07-安装.md)。
 
 ## 功能一览

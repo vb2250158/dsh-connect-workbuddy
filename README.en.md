@@ -12,7 +12,7 @@ Host heartbeat cleanup belongs to the plugin instance that successfully wrote it
 
 This update integrates upstream 5.24.17. Account import stays available while account status is loading or unavailable, and long conversations can enter the existing recovery path when the request body exceeds the byte limit. The prefix-derived `stableConversationId` defaults on and can be explicitly disabled; the host-session `sessionConversationId` remains off by default. The maintained build preserves OAuth account identity, full surrogate handling in tool-schema `pattern` values, account pools, heartbeat ownership, and trusted-address settings.
 
-This fork targets Windows x64, Node 24.15.0, pnpm 11.28.5 and the source Web Host at Core commit `54931fbd25050ef036e44b1daec931da2bfe7b39` (0.2.2-rc.1). See [tested-environment.json](tested-environment.json). In an isolated development checkout, set `DSH_HARNESS` to that installed and built Core, run `node scripts/prepare-tested-host.mjs`, then `pnpm install --no-frozen-lockfile` before the existing checks. Environment maintenance records formal adoption separately. Reports and pull requests for other environments are reviewed from concrete reproductions.
+The maintained Windows x64 source Web target is declared in [tested-environment.json](tested-environment.json). In an isolated development checkout, set `DSH_HARNESS` to that installed and built Core, run `node scripts/prepare-tested-host.mjs`, then `pnpm install --no-frozen-lockfile` before the existing checks. Environment maintenance records formal adoption separately. Reports and pull requests for other environments are reviewed from concrete reproductions.
 
 The upstream rc.3 development-line review remains an upstream record. This fork continues to prepare dependencies from its declared source Host; a future Host adoption is verified by the environment owner before the tested environment is updated.
 
@@ -261,7 +261,7 @@ One class of state in the pool **does not go through a draft**: probe results, c
 
 ## Install
 
-> ⚠️ **Version requirement: DSH 0.1.7-rc.1 or newer (current window: `0.1.7-rc.1` – `0.2.x` GA).** Since v2.1.0 this plugin only supports hosts on DSH 0.1.7-rc.1 and above (older hosts cannot resolve the dependencies to install this version); hosts on 0.1.5 and earlier should stay on v2.0.15. Since v2.1.2 the upper bound is **`<0.3.0-0`**; the 0.3.0 line is explicitly refused. See [Supported host range](#supported-host-range) below.
+> **Maintained host target.** Version `5.39.1-fork.1` requires DSH `0.3.0-rc.2`. Existing Alpha4 profiles use their current maintenance pin.
 
 > ⚠️ **For the CN 「channel verification」 400 (`code 11128`), make sure the plugin is ≥ 5.14.1.** From 5.13.1 the plugin rewrites the known fixed fingerprints **before the request is sent**, and 5.14.0 adds the Web-GUI paragraph's SECOND sentence (#167, the branch still reproducing on 5.13.1); 5.12.x and earlier only had the neutral-head + zero-width ladder, which measured **400 on every rung** for the same body (matrix in [#164](https://github.com/dingminhua/dsh-connect-workbuddy/issues/164)). Anyone left on an older build keeps hitting a 400 that is already fixed, and it looks like "fails every single time, restarting does nothing".
 >
@@ -286,14 +286,15 @@ One class of state in the pool **does not go through a draft**: probe results, c
 
 ### Supported host range
 
-DSH's shipped gate (`evaluatePluginCompatibility` in `packages/boot/app-boot/src/plugin-compatibility.ts`) checks every declared `dsh-*` peer range; **one unsatisfied peer skips the entire bundle** (it lands in `skippedBundles` and is only printed to stderr) — no provider is registered, no card appears, the model list goes empty, and the page shows no error at all.
+The maintained package declares `engines.dsh: 0.3.0-rc.2`. DSH applies that exact version when admitting the bundle. The table below describes the underlying dependency peer ranges.
 
-| Host version | Verdict |
+| Host version | Dependency peer range |
 | --- | --- |
 | `0.1.7-rc.1` – `0.1.7-rc.2` | ✅ supported |
 | `0.2.x` **GA** (`0.2.0`, `0.2.1`, …) | ✅ supported (verified from 2.1.2) |
 | `0.2.x` **prerelease** (`0.2.0-rc.1`, `0.2.1-rc.1`, …) | ⚠️ outside the declared range — see below |
-| `0.3.0-0` and above | ❌ explicitly refused (that line is unverified) |
+| `0.3.0-rc.1` / `0.3.0-rc.2` | In range; settings use React 19 and slots load through the browser bundle |
+| `0.4.0-0` and above | ❌ explicitly refused (that line is unverified) |
 | `0.1.6` and earlier | ❌ explicitly refused (0.1.5 users should stay on v2.0.15) |
 
 > **`0.2.2-rc.1` / `0.2.2-rc.2` / `0.2.2-rc.3` are verified working** (5.24.0); **`0.2.2-rc.4` /
@@ -305,7 +306,7 @@ DSH's shipped gate (`evaluatePluginCompatibility` in `packages/boot/app-boot/src
 
 > **On `0.2.x` prereleases (corrected in v4.7.0)**: this table previously listed `0.2.0-rc.1` as "✅ supported". That was **wrong**.
 > npm semver admits a prerelease only when a comparator carries a prerelease on the **same `major.minor.patch` tuple**.
-> The declared `>=0.1.7-rc.1 <0.3.0-0` opens only `0.1.7-x`, while `<0.3.0-0` excludes the `0.3.0` tuple — so versions such as
+> The first arm opens the `0.1.7` prerelease tuple and the second opens the `0.3.0` RC tuple. Versions such as
 > **`0.2.1-rc.1` satisfy neither comparator** (`satisfies('0.2.1-rc.1', …) === false`).
 > The practical impact is small: the host gate only evaluates the `@deepseek-ai/dsh*` namespace (other peers are skipped entirely), and
 > it evaluates those peer ranges with `semver.satisfies(rt, range, { includePrerelease: true })` — so rc hosts are **admitted**: the gate
@@ -314,7 +315,7 @@ DSH's shipped gate (`evaluatePluginCompatibility` in `packages/boot/app-boot/src
 > can cover "any `0.2.x` prerelease"; five candidate formulations were computed and refuted (see CHANGELOG 4.7.0). It resolves itself once
 > the host ships `0.2.1` GA.
 
-> The upper bound is written `<0.3.0-0`, not `<0.3.0`: **every DSH tag to date is a prerelease** (`-alpha.N` / `-rc.N`), so `<0.3.0` alone would admit the entire unverified `0.3.0-alpha.1` / `0.3.0-rc.1` line, leaving the guardrail inert — exactly the defect shape 2.1.2 fixes. `tests/dsh-line.spec.ts` guards this contract, including the prerelease cliff.
+> Both arms end at `<0.4.0-0`, which excludes the whole 0.4.0 prerelease line. `tests/dsh-line.spec.ts` checks the host gate and plain semver.
 
 > 🪟 **Platform support: Windows, macOS, and Linux are supported side by side.** **Windows is a first-class target**, not an afterthought: CI runs the full suite on `windows-latest`, and four areas carry Windows-specific branches with their own tests — credential paths, process heartbeat, desktop-app executable lookup, and settings writes. **When fixing a defect that only reproduces on Windows, the Windows reporter's field evidence and an encryption vector captured from a real Windows install are what the fix is judged against** (see the 2.0.6 / 2.0.11 / 2.0.12 sections of [CHANGELOG](CHANGELOG.md)). See the [Platform support](#platform-support) section for the per-platform differences and known limitations.
 

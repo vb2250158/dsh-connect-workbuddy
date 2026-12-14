@@ -38,8 +38,8 @@ jobs:
       - name: Check out the declared Host
         uses: actions/checkout@v4
         with:
-          repository: vb2250158/deepseek-harness
-          ref: 31efcc666d98e132c57d7ae2eb91558a8afde312
+          repository: deepseek-ai/deepseek-harness
+          ref: 5cbf6b8d614020bb10f4c1343b0f26c61a40767f
           path: core
       - name: Verify the declared environment
         run: |
