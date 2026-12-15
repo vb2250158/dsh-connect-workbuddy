@@ -110,6 +110,7 @@ function satisfiesRange(version: string, range: string, options: { includePrerel
   const alternatives = range.split('||')
   if (alternatives.length > 1) return alternatives.some((candidate) => satisfiesRange(version, candidate, options))
   const parts = range.trim().split(/\s+/)
+  if (parts.length === 1) return compareParsed(parseVersion(version), parseVersion(range.trim())) === 0
   if (parts.length !== 2) throw new Error(`unsupported range shape: ${JSON.stringify(range)}`)
   const [lower, upper] = parts as [string, string]
   if (!lower.startsWith('>=') || !upper.startsWith('<')) {
@@ -353,6 +354,34 @@ describe('declared DSH host line', () => {
     // 清单与 lockfile 继续声称一份并不存在的依赖。
     const dev = manifest().devDependencies ?? {}
     expect(dev['@deepseek-ai/dsh-client-runtime']).toBeUndefined()
+  })
+})
+
+describe('engines.dsh declares the host line for markets that read it', () => {
+  // The maintained fork pins its market entry to the same host used by CI.
+  // The wider peer range serves package resolution only.
+  it('accepts the tested release candidate in both market and plain semver modes', () => {
+    const declared = manifest().engines?.dsh
+    if (declared === undefined) throw new Error('engines.dsh must be declared')
+    const tested = JSON.parse(readFileSync(new URL('../tested-environment.json', import.meta.url), 'utf8')).core.version
+    expect(declared).toBe(tested)
+    for (const includePrerelease of [false, true]) {
+      expect(satisfiesRange(tested, declared, { includePrerelease })).toBe(true)
+      for (const host of ['0.3.0-rc.1', '0.3.0-rc.3', '0.3.0']) {
+        expect(satisfiesRange(host, declared, { includePrerelease })).toBe(false)
+      }
+    }
+  })
+
+  it('still blocks the unverified 0.4 line via engines.dsh', () => {
+    const declared = manifest().engines?.dsh
+    if (declared === undefined) throw new Error('engines.dsh must be declared')
+    for (const host of ['0.4.0-0', '0.4.0-rc.1', '0.4.0']) {
+      expect(
+        satisfiesRange(host, declared, { includePrerelease: true }),
+        `${host} must be blocked by ${JSON.stringify(declared)}`,
+      ).toBe(false)
+    }
   })
 })
 

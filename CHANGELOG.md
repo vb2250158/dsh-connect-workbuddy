@@ -1,5 +1,43 @@
 # Changelog
 
+## 5.40.1-fork.1 (2026-12-16)
+
+- 合入凭证有效期、Windows 安装路径探测和历史推理重放修复。保留 RC.2、搜索接管、共享积分与账号池布局。
+- Includes credential validity, Windows installation detection and reasoning replay. Preserves RC.2 support, search takeover, shared credit state and account pool spacing.
+
+## 5.40.1 (2026-12-15)
+
+### Fixes
+
+- 修复模型在同一 turn 跨 step 看不到自己上一轮 reasoning 的问题：出站时把非空 `reasoning_content` 镜像到缺失的 `reasoning`，并在身份对齐后、思考剥离前恢复本插件自有路由上缺失的 `thinkingSignature`。显式空签名、已有 `reasoning` 值与 `dropAllThinking` 语义均保留；body-report 对镜像别名的相同文本去重，避免把兼容字段误报为 reasoning 增长（#390 / PR #426）。
+- 「未签到」从签到格移进积分单元格，排在积分数值之前（如 `未签到 2,573`）。5.40.0 在账号行插入凭证有效期列后，签到格与积分格之间隔了整整一列，「未签到」孤零零停在行中部；已签到的 ✔/🎁/⚡ 状态戳早就和积分同处一格，待签到提示也应在一起。未读取（`—`）与企业版（`不适用（企业版）`）提示仍留在签到格，国际版（无签到功能）不显示该提示。
+
+## 5.40.0 (2026-12-14)
+
+### Features
+
+- 账号行新增「凭证有效期」一栏（在账号名与积分之间）：第一行显示还剩天数、到期日期与一条随剩余比例缩短的进度条，第二行小字显示上次续期日期。此前每行只说明「现在能不能用」，登录还剩多久得去「诊断」栏翻；到期日临近时也无法一眼看出该重新登录哪个账号。
+- 剩余比例按 `expiresAt - 签发时间` 的真实寿命算，而不是拿固定天数猜——后者会在昨天刚登录的账号上画满格、在一个月前登录的账号上空格，正好相反。签发时间取凭据文档的 `lastRefreshTime`，该字段缺失时回退解析 access token 的 JWT `iat`，因此 vault 与 oauth 写入的凭据也有年龄可读。
+- 不足一天统一显示「今天到期」，不向上抹成「还剩 1 天」：2 小时后失效说成一整天会把读者对不上的时间当真。签发时间未知的记录只出文字、不画进度条，并写明「续期日期未知」——空格子会被读成渲染缺失，凭经验补一条又会凭空造出上游从未声明的寿命。
+
+### Fixes
+
+- 显式声明 `engines.dsh`，让 dsh-market 与宿主统一按同一范围判定兼容性，避免回退 peer 时受 prerelease  semver 悬崖影响（#419 / PR #420）。
+- Windows 自定义盘符安装且卸载项缺少 `InstallLocation` 时，注册表回退现在从 `UninstallString` 推导安装根，并逐个尝试所有 WorkBuddy 卸载项候选，避免被旧路径挡住（#423）。
+
+## 5.39.1 (2026-12-14)
+
+- 修复 `web.searchProvider` 接管被自身 `generation` 竞态回滚：重复 `syncSearch()` 不再取消进行中的成功写入，只在开关当前确实关闭时回滚（#413）。
+- 积分安全线支持冷启动与多进程：选号前从共享池文件播种并按需刷新缺失/陈旧余额，余额与轮换账号跨进程共享，结算后按账号 60 秒防抖刷新；快照时效改为逐账号时间戳（#411）。
+- #406 风控反馈已记录并关闭；用户已卸载，不催继续使用。
+
+## 5.39.0 (2026-12-13)
+
+- 宿主范围上界 `<0.3.0-0` → `<0.4.0-0`：`0.3.0-rc.1` 已在真机复核（peer 门禁、React 19 客户端、`SlotCore ./client`、pi-ai 1.10 基线），0.4 线仍未验证、继续明确拒绝。
+- 移除 `@deepseek-ai/dsh-client-ui-settings-plugins` 的全部引用：该包停在 `0.2.2-rc.5`，0.3 线不再发布；两处 `import type {}`、`dsh.client.inject`、peer/devDep 与 tsdown external 一并删除。
+- 依赖基线整体换到 `0.3.0-rc.1`（cordis 4.2.0、schemastery 3.20.0、pi-ai 1.10.0），客户端改为 React 19.3.1；0.3 的客户端 bundle 由 `window.__ModuleLoader__` 装载，测试用最小 loader 驱动真实 `SlotCore`。
+- `tests/dsh-line.spec.ts` 的宿主范围契据改为 0.4 上界，并区分「裸 semver」与宿主闸门的 `includePrerelease` 口径；全量 4288 项通过。
+
 ## 5.39.1-fork.1 (2026-12-14)
 
 - 适配 DSH `0.3.0-rc.2`。设置卡移除停发的设置插件依赖，使用 React 19 和官方客户端 SlotCore 入口。

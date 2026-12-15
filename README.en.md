@@ -261,7 +261,7 @@ One class of state in the pool **does not go through a draft**: probe results, c
 
 ## Install
 
-> **Maintained host target.** Version `5.39.1-fork.1` requires DSH `0.3.0-rc.2`. Existing Alpha4 profiles use their current maintenance pin.
+> **Maintained host target.** Version `5.40.1-fork.1` requires DSH `0.3.0-rc.2`. Existing Alpha4 profiles use their current maintenance pin.
 
 > ⚠️ **For the CN 「channel verification」 400 (`code 11128`), make sure the plugin is ≥ 5.14.1.** From 5.13.1 the plugin rewrites the known fixed fingerprints **before the request is sent**, and 5.14.0 adds the Web-GUI paragraph's SECOND sentence (#167, the branch still reproducing on 5.13.1); 5.12.x and earlier only had the neutral-head + zero-width ladder, which measured **400 on every rung** for the same body (matrix in [#164](https://github.com/dingminhua/dsh-connect-workbuddy/issues/164)). Anyone left on an older build keeps hitting a 400 that is already fixed, and it looks like "fails every single time, restarting does nothing".
 >
@@ -303,6 +303,8 @@ The maintained package declares `engines.dsh: 0.3.0-rc.2`. DSH applies that exac
 > range as ADMITTED, the plugin loads completely on a running host (16 routes, 6 of 8 slots, all client modules registered), and this
 > upstream suite is green on the real `0.2.2-rc.5` + pi-ai `1.3.0` combination. The "⚠️ outside the declared range" row
 > above describes bare semver evaluation. See [tested-environment.json](tested-environment.json) for the maintained test target.
+
+> The [upstream RC.1 review](docs/DSH-0.3.0-RC1-FOLLOWUP.md) describes the React 19 and `SlotCore` migration. The maintained build uses the RC.2 host listed in [tested-environment.json](tested-environment.json).
 
 > **On `0.2.x` prereleases (corrected in v4.7.0)**: this table previously listed `0.2.0-rc.1` as "✅ supported". That was **wrong**.
 > npm semver admits a prerelease only when a comparator carries a prerelease on the **same `major.minor.patch` tuple**.
