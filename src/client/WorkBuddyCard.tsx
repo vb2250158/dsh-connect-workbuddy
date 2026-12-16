@@ -2889,6 +2889,7 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
   const nameOf = (value: string): string => value === '' ? t('row.accountUnnamed') : value
   /** The saved choice no longer matches a local sign-in (tokens are fine). */
   const selectionLost = status.status === 'signed-out' && status.selectionLost === true
+  const selectionLostAccounts = status.status === 'signed-out' ? status.accounts : []
   /**
    * The vault directory could not be READ at all (issue #199).
    *
@@ -4145,7 +4146,24 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
                 ? null
                 : <p className="dsm-workbuddy-account-error" role="alert">{accountError}</p>}
               {selectionLost
-                ? <p className="dsm-workbuddy-usage-hint">{t('row.selectionLostHint')}</p>
+                ? <div className="dsm-workbuddy-usage-hint">
+                    <p>{t('row.selectionLostHint')}</p>
+                    {selectionLostAccounts.length === 0
+                      ? null
+                      : <div className="dsm-workbuddy-selection-lost-picker" role="group" aria-label={t('row.selectionLostChoose')}>
+                          {selectionLostAccounts.map(account => (
+                            <button
+                              type="button"
+                              className="dsm-btn dsm-btn-outline"
+                              key={account.id}
+                              disabled={switchingAccount || !canWrite}
+                              onClick={() => { void switchAccount(account.id) }}
+                            >
+                              {nameOf(account.accountName)}
+                            </button>
+                          ))}
+                        </div>}
+                  </div>
                 : null}
               {/* Issue #199: shown INSTEAD of blaming the account list. When
                   the vault is unreadable, "the saved account is gone" is not
