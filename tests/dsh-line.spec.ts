@@ -209,8 +209,8 @@ function declaredRange(): string {
 }
 
 describe('declared DSH host line', () => {
-  it('pins the maintained package host gate to the tested RC.2 SDK line', () => {
-    expect(manifest().engines?.dsh).toBe('0.3.0-rc.2')
+  it('pins the maintained package host gate to RC.2 and RC.3', () => {
+    expect(manifest().engines?.dsh).toBe('0.3.0-rc.2 || 0.3.0-rc.3')
   })
 
   it('declares at least the ten dsh packages the plugin actually imports', () => {
@@ -250,7 +250,7 @@ describe('declared DSH host line', () => {
     // 旧比较器判 true，才让这条错误夹具一直是绿的。它们现在归到下面的
     // 「已知预发布悬崖」用例里，作为应被记录的偏差。
     const declared = declaredRange()
-    for (const host of ['0.1.7-rc.1', '0.1.7-rc.2', '0.2.0', '0.2.1', '0.2.99', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0']) {
+    for (const host of ['0.1.7-rc.1', '0.1.7-rc.2', '0.2.0', '0.2.1', '0.2.99', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0']) {
       expect(
         satisfiesRange(host, declared, { includePrerelease: true }),
         `${host} in ${JSON.stringify(declared)} (DSH gate semantics)`,
@@ -358,16 +358,17 @@ describe('declared DSH host line', () => {
 })
 
 describe('engines.dsh declares the host line for markets that read it', () => {
-  // The maintained fork pins its market entry to the same host used by CI.
+  // The maintained fork admits the current and preceding RC in its market entry.
   // The wider peer range serves package resolution only.
   it('accepts the tested release candidate in both market and plain semver modes', () => {
     const declared = manifest().engines?.dsh
     if (declared === undefined) throw new Error('engines.dsh must be declared')
     const tested = JSON.parse(readFileSync(new URL('../tested-environment.json', import.meta.url), 'utf8')).core.version
-    expect(declared).toBe(tested)
+    expect(tested).toBe('0.3.0-rc.3')
     for (const includePrerelease of [false, true]) {
       expect(satisfiesRange(tested, declared, { includePrerelease })).toBe(true)
-      for (const host of ['0.3.0-rc.1', '0.3.0-rc.3', '0.3.0']) {
+      expect(satisfiesRange('0.3.0-rc.2', declared, { includePrerelease })).toBe(true)
+      for (const host of ['0.3.0-rc.1', '0.3.0-rc.4', '0.3.0']) {
         expect(satisfiesRange(host, declared, { includePrerelease })).toBe(false)
       }
     }
