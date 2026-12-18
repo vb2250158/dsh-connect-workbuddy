@@ -30,7 +30,14 @@ import type { SettingsNamespace } from '@deepseek-ai/dsh-settings'
 import type { AdapterRegistrationHandle, DirectoryRegistrationHandle } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { preferredAccountName, workbuddyAccountId, WorkBuddyCredentialStore, type WorkBuddyCredential } from './auth.ts'
+import {
+  isReadOnlyCredentialError,
+  preferredAccountName,
+  workbuddyAccountId,
+  WorkBuddyCredentialStore,
+  type WorkBuddyCredential,
+} from './auth.ts'
+import { isRenewableCredentialOwner } from './credential-owner.ts'
 import { deriveCatalog, fallbackModelsFor, withoutRouters, WorkBuddyCatalog } from './catalog.ts'
 import type { WorkBuddyContextBudget, WorkBuddyModelInfo } from './catalog.ts'
 import {
@@ -94,8 +101,17 @@ import {
 } from './channel-continue.ts'
 import type { WorkBuddyAdapter, ForeignThinkingBlock } from './adapter.ts'
 import { createWorkBuddyShim } from './shim.ts'
-import { MEDIA_MODEL_TTL_MS, registerWorkBuddyImageTool, type ToolsServiceLike } from './image-tool.ts'
-import { registerWorkBuddyVideoTool } from './video-tool.ts'
+import {
+  MEDIA_MODEL_TTL_MS,
+  registerWorkBuddyImageTool,
+  type ImageToolDeps,
+  type ToolsServiceLike,
+} from './image-tool.ts'
+import { createOptionalToolSurface, type OptionalToolSurfaceActions } from './optional-tool-surface.ts'
+import { registerWorkBuddyImageSkill } from './image-skill.ts'
+import { registerWorkBuddyVideoSkill } from './video-skill.ts'
+import type { SkillsServiceLike } from './runtime-skill.ts'
+import { registerWorkBuddyVideoTool, type VideoToolDeps } from './video-tool.ts'
 import {
   createWorkBuddySearchProvider,
   WORKBUDDY_SEARCH_PROVIDER_ID,
@@ -151,8 +167,8 @@ import { resolveProbeModel } from './account-pool.ts'
 import { oauthPoll, oauthStart } from './oauth.ts'
 import { mergeTransferRecords, parseTransferFile, previewTransferFile, transferRecordOf } from './transfer.ts'
 import {
-  creditFloorExclusion,
   effectiveMembersOf,
+  poolExclusionOf,
   rankPool,
   TRANSPORT_COOLDOWN_MS,
 } from './account-pool.ts'
@@ -237,11 +253,14 @@ export {
   isEncryptedCredentialError,
   legacyWorkbuddyOwnAuthPath,
   parseWorkBuddyAuth,
+  READ_ONLY_CREDENTIAL_CODE,
+  isReadOnlyCredentialError,
   WORKBUDDY_AUTH_FILE_ENV,
   WORKBUDDY_AUTH_FILENAME,
   workbuddyAccountId,
   WorkBuddyCredentialStore,
   WorkBuddyEncryptedCredentialError,
+  WorkBuddyReadOnlyCredentialError,
   workbuddyOwnAuthPath,
   type WorkBuddyAccountChoice,
   type WorkBuddyAuthStatus,
@@ -741,15 +760,21 @@ export interface WorkBuddyPoolPreferences {
    */
   growthActivity?: boolean
   /**
-   * Whether the plugin renews pooled credentials near expiry by itself.
+   * Whether the plugin refreshes this region's logins EARLY while they are close
+   * to expiring.
    *
    * A PEER of the three switches above, not a sub-option of any of them. Renewal
    * is about keeping an account usable, which is orthogonal to claiming a reward:
-   * it covers every pool member — consumer AND enterprise — while check-in covers
-   * only consumer accounts, and it has its own clock so it keeps running on days
-   * when every reward was already settled.
+   * the background pass covers every renewable pool member — consumer AND
+   * enterprise — and the on-use gate covers every renewable account in the
+   * region. Desktop and imported credentials stay read-only; legacy unknown
+   * records are renewable and become plugin-owned after a successful refresh.
+   * It has its own clock so it keeps running on days when every reward was
+   * already settled.
    *
-   * Opt-OUT (absent means ON): a pass with nothing due is a local read, sends no
+   * OFF means no early refresh anywhere in this region; a truly expired
+   * renewable login is still refreshed on demand when next needed. Opt-OUT
+   * (absent means ON): a pass with nothing due is a local read, sends no
    * request and never spends credit.
    */
   refreshCredentials?: boolean
@@ -763,6 +788,19 @@ export interface Config {
    * gateway refuses large image-bearing requests before offload can fire.
    */
   imageRequestBudgetMiB?: number
+  /**
+   * Opt in to serving the optional image/video tool guides as DSH runtime
+   * skills (OFF by default).
+   *
+   * When on and the skills service registers the guide, the tool switches to a
+   * slim description pointing at `workbuddy-draw-image` / `workbuddy-draw-video`.
+   * Enable only on a host where the model can actually load runtime skills in
+   * every Agent scope: scoped restrictions or a same-name shadow of the loading
+   * tool cannot be observed from this plugin, so the capability is explicit and
+   * owned by the operator. Off, or any registration failure, keeps the legacy
+   * full description so the model still receives every rule.
+   */
+  runtimeSkillGuides?: boolean
   /** Explicit WorkBuddy desktop auth-file path, overriding env and platform defaults. */
   authFile?: string
   /**
@@ -814,7 +852,8 @@ export interface Config {
    * 第三方搜索插件零冲突：id 不同、patch 不碰、开关关着时连 provider 都不注册。
    *
    * 默认关闭。开启时按用户当前选中的账号检索（按 `llmProvider` 选区），
-   * token 失效时用本插件已有的刷新链在内存续期，不写任何别人的凭据文件。
+   * token 失效时走凭据库的 owner 闸门：可续期来源刷新并写回本插件 vault，
+   * 桌面来源只重读桌面文件，导入来源只读报错。绝不写桌面 App 的凭据文件。
    */
   webSearch?: {
     /** 是否注册这个 provider。absent / false 都不注册。 */
@@ -1106,16 +1145,27 @@ const poolConfig = z.object({
   growthRedeem: z.boolean().default(false).description('Redeem claimable streak-growth tiers automatically (opt-in, both regions). Only tiers the gateway marks available are written; a locked tier is skipped. Idempotent across repeat runs.'),
   growthActivity: z.boolean().default(false).description('Light up "active today" via one console ACP session per account per day (opt-in, both regions). Spends a small amount of credit. Idempotent: an already-active account sends no session.'),
   /**
-   * Whether the plugin renews pooled credentials near expiry by itself
-   * (opt-out, default on).
+   * Whether the plugin performs EARLY renewal of this region's credentials that
+   * are close to expiry (opt-out, default on).
    *
    * A PEER OF THE THREE SWITCHES ABOVE, and the reason is the target set. The
    * three above all talk to the reward APIs, which a consumer account has and an
    * enterprise account does not (`enterprise` in `auth.ts` exists precisely to
    * say "no consumer check-in"). Renewal is about keeping a credential usable,
-   * which every pool member needs — an enterprise account can serve a request
-   * and its access token expires the same way. Hanging renewal off check-in would
+   * which every account needs — an enterprise account can serve a request and
+   * its access token expires the same way. Hanging renewal off check-in would
    * have inherited that filter and left enterprise members to expire silently.
+   *
+   * WHAT THE SWITCH GATES. It is not just the background pass: the same
+   * early-refresh window (`min(5 days, lifetime x 25%)`) is consulted by
+   * `credentialForUse` / `resolve` on every hand-out. Turning the switch off
+   * must therefore stop early renewal on EVERY path for this region — the
+   * background pass, chat, credit reads, probes, check-in and growth batches
+   * alike. The timer checks pool members; the store gate covers every account in
+   * the region, including a manually selected non-pool account. A still-valid
+   * token inside the window is used unchanged; once it is actually expired, the
+   * next use still refreshes a renewable token on demand (that is recovery,
+   * not early renewal). Desktop and imported owners are never refreshed.
    *
    * WHY IT NEEDS ITS OWN CLOCK. `credentialForUse` only runs when something else
    * already needed a credential, so without a wake-up source the plugin refreshes
@@ -1128,7 +1178,7 @@ const poolConfig = z.object({
    * margin is a local read, sends no upstream request, never spends credit, and
    * never changes which account serves a request.
    */
-  refreshCredentials: z.boolean().default(true).description('Renew pooled credentials that are close to expiring, on a background pass (opt-out). Covers every checked-in account, consumer and enterprise alike. A pass with nothing due sends no upstream request and never spends credit.'),
+  refreshCredentials: z.boolean().default(true).description('Refresh renewable logins early while they are close to expiry — within 5 days or a quarter of their lifetime, whichever comes first — whenever they are used; the background pass checks renewable pool members (opt-out). Desktop and imported credentials are read-only and never refreshed; legacy unknown records are promoted to plugin-owned on success. When off, no early refresh happens; an expired renewable login is refreshed on demand the next time it is needed.'),
   orderAccountIds: z.array(z.string()).default([]).description('The user\'s hand-ordered pool order, as account ids. Independent of membership: an id need not be checked in (it only takes effect once the account is a member), and ids not listed sort last. Separate from memberAccountIds so reordering never conflicts with, or is destroyed by, a membership edit.'),
 })
 
@@ -1473,6 +1523,9 @@ export const Config: z<Config> = z.object({
   imageRequestBudgetMiB: asVolatile(
     z.number().step(1).min(0).default(0).description('Aggregate image request budget in MiB, 0 = no override. Set to a measured safe cap (e.g. 5) when a local gateway refuses large image-bearing requests before IMAGE_OFFLOAD_REQUIRED can fire.'),
   ) as unknown as z<number>,
+  runtimeSkillGuides: asVolatile(
+    z.boolean().default(false).description('Use DSH runtime skills to carry the full guides of workbuddy_draw_image and workbuddy_draw_video (opt-in, OFF by default). When on and skills registration succeeds, the tools send slim descriptions pointing at the runtime skill; enable only when the model has the skill loading tool available in every Agent scope. Off or registration failure keeps the legacy full descriptions.'),
+  ) as unknown as z<boolean>,
   authFile: asVolatile(z.string().description('WorkBuddy desktop auth file (defaults to the app\'s own location)')),
   accountId: z.string().description('Deprecated: pre-split account selector, attributed to its own region'),
   accounts: asVolatile(accountSelectionConfig.default({} as any).description('Per-region account selections, keyed cn | global')) as z<Partial<Record<WorkBuddyRegion, string>>>,
@@ -2136,6 +2189,8 @@ export function apply(ctx: Context, config: Config): void {
       region,
       ...authFile === undefined ? {} : { desktopPath: authFile },
       refresh: credential => client.refreshToken(credential),
+      // The region's own early-renewal switch, read live by the credential store.
+      earlyRefreshEnabled: () => poolPreferencesOf(current(), region).refreshCredentials,
     })
     const catalog = new WorkBuddyCatalog(region)
     // This region's OWN first-sighting history, the source of the composer
@@ -3105,45 +3160,7 @@ export function apply(ctx: Context, config: Config): void {
       })))
   }
 
-  /**
-   * 可选工具（生图 / 视频）的注册机。两者曾是两份 85% 相同的状态机：同一套
-   * `wanted && dispose === undefined && tools !== undefined` 闩锁、同一套逐区凭据
-   * 解析、同一套 `ctx.inject(['tools'])` 挂载与卸载。现在只保留差异 —— 门判据、
-   * 执行层工厂 —— 其余一份。
-   *
-   * `tools` 服务可能晚于 apply 出现，所以用 inject 等它；`wanted` 每次读活配置：
-   * 开关是 volatile 字段，loader 只广播、不重挂 apply。
-   */
   type ToolOptIn = 'imageToolEnabled' | 'videoToolEnabled'
-  function mountOptionalTool(options: {
-    wanted: (value: Config) => boolean
-    register: (tools: ToolsServiceLike) => (() => void) | undefined
-  }): (value: Config) => void {
-    let tools: ToolsServiceLike | undefined
-    let dispose: (() => void) | undefined
-    const sync = (value: Config): void => {
-      const wanted = options.wanted(value)
-      if (wanted && dispose === undefined && tools !== undefined) {
-        dispose = options.register(tools)
-        return
-      }
-      if (!wanted && dispose !== undefined) {
-        dispose()
-        dispose = undefined
-      }
-    }
-    ctx.inject(['tools'], (toolsCtx) => {
-      tools = (toolsCtx as unknown as { tools?: ToolsServiceLike }).tools
-      if (tools === undefined) return
-      sync(current())
-      toolsCtx.effect(() => () => {
-        dispose?.()
-        dispose = undefined
-        tools = undefined
-      })
-    })
-    return sync
-  }
 
   /**
    * 每次调用现挑区、现解析凭据：用户在两次调用之间换账号或关掉某区都要生效。
@@ -3152,6 +3169,7 @@ export function apply(ctx: Context, config: Config): void {
    */
   const toolCredential = (optIn: ToolOptIn) => async (): Promise<WorkBuddyCredential | undefined> => {
     const live = current()
+    let readOnlyError: unknown
     for (const region of REGION_KEYS) {
       if (!regionEnabled(live, region)) continue
       if (regionStateOf(live, region)[optIn] !== true) continue
@@ -3159,8 +3177,14 @@ export function apply(ctx: Context, config: Config): void {
       // 生图/生视频、从不发聊天的 profile 也会得到池选中的账号，而不是
       // 一直退回桌面 App 当前登录的那个（可能是 0 积分账号）。
       await applyPoolSelection(region).catch(() => undefined)
-      try { return await stacks[region].store.resolve() } catch { continue }
+      try {
+        return await stacks[region].store.resolve()
+      } catch (error: unknown) {
+        if (isReadOnlyCredentialError(error)) readOnlyError = error
+        continue
+      }
     }
+    if (readOnlyError !== undefined) throw readOnlyError
     return undefined
   }
 
@@ -3196,41 +3220,94 @@ export function apply(ctx: Context, config: Config): void {
     return failoverAccountFor(region, triedAccountIds)
   }
 
+  /**
+   * 可选媒体工具（生图 / 视频）的 Host 接线：tools 与 skills 两个服务都可能晚于
+   * apply 出现，分别 inject，由 optional-tool-surface 的状态机统一协调工具定义与
+   * runtime skill 的注册、回退与卸载。wanted 每次读活配置（volatile 字段只广播，
+   * 不重挂 apply）。是否允许精简 description 由顶层能力开关
+   * `runtimeSkillGuides` 显式决定（默认关）：本插件不检查其他插件或工具的注册，
+   * 精简形态只在开关开启且 runtime skill 注册成功时使用。
+   */
+  const mountOptionalSurface = (options: {
+    wanted: (value: Config) => boolean
+    actions: OptionalToolSurfaceActions
+  }): ((value: Config) => void) => {
+    const surface = createOptionalToolSurface(options.actions)
+    const sync = (value: Config): void => {
+      surface.sync(options.wanted(value), unwrapVolatile(value.runtimeSkillGuides) === true)
+    }
+    ctx.inject(['tools'], (toolsCtx) => {
+      const tools = (toolsCtx as unknown as { tools?: ToolsServiceLike }).tools
+      if (tools === undefined) return
+      surface.setTools(tools)
+      sync(current())
+      toolsCtx.effect(() => () => { surface.setTools(undefined) })
+    })
+    ctx.inject(['skills'], (skillsCtx) => {
+      const skills = (skillsCtx as unknown as { skills?: SkillsServiceLike }).skills
+      if (skills === undefined) return
+      surface.setSkills(skills)
+      sync(current())
+      skillsCtx.effect(() => () => {
+        surface.setSkills(undefined)
+        sync(current())
+      })
+    })
+    return sync
+  }
+
   // 生图工具：任一「开着 + 显式授权」的区有生图模型就注册。两区单价不同，工具
   // 文案不写死价钱，回报上游结算里真实的 `data.usage.credit`。
-  const syncImageTool = mountOptionalTool({
+  //
+  // 它还有第二个表面：完整说明书放在 `workbuddy-draw-image` 运行时 skill 里。
+  // 只有顶层能力开关 `runtimeSkillGuides` 显式开启（默认关）且 skills 注册成功
+  // 时，工具才发精简 schema（每次请求都发的 2.1k tokens 降到约 165）；开关关闭、
+  // skills 服务缺席、注册失败或被卸载时保留完整 description，模型仍能读到全部
+  // 规则。能力开关由部署方确认模型侧可加载 runtime skill 后再开启。
+  const imageToolDeps: ImageToolDeps = {
+    resolveCredential: toolCredential('imageToolEnabled'),
+    resolveNextCredential: mediaFailover('imageToolEnabled'),
+    listMediaModels: (credential, signal) => client.fetchMediaModels(credential, signal),
+    generateImage: (credential, request, signal) => client.generateImage(credential, request, signal),
+    editImage: (credential, request, signal) => client.editImage(credential, request, signal),
+    // 卡片上选的文生图模型（issue #241）。空串就是「没选」，工具按组内第一个走——
+    // 与视频的钉住同一个读法，只是生图只有一个 tag 组，不必按 tag 存一张表。
+    preferredImageModel: (credential, tag) => {
+      if (tag !== IMAGE_TAG_TEXT_TO_IMAGE) return undefined
+      const picked = regionStateOf(current(), regionOf(credential.domain)).preferredImageModel
+      return picked === undefined || picked === '' ? undefined : picked
+    },
+    logger: ctx.logger,
+  }
+  const syncImageTool = mountOptionalSurface({
     wanted: value => imageToolRegionOf(value) !== undefined,
-    register: tools => registerWorkBuddyImageTool(tools, {
-      resolveCredential: toolCredential('imageToolEnabled'),
-      resolveNextCredential: mediaFailover('imageToolEnabled'),
-      listMediaModels: (credential, signal) => client.fetchMediaModels(credential, signal),
-      generateImage: (credential, request, signal) => client.generateImage(credential, request, signal),
-      editImage: (credential, request, signal) => client.editImage(credential, request, signal),
-      // 卡片上选的文生图模型（issue #241）。空串就是「没选」，工具按组内第一个走——
-      // 与视频的钉住同一个读法，只是生图只有一个 tag 组，不必按 tag 存一张表。
-      preferredImageModel: (credential, tag) => {
-        if (tag !== IMAGE_TAG_TEXT_TO_IMAGE) return undefined
-        const picked = regionStateOf(current(), regionOf(credential.domain)).preferredImageModel
-        return picked === undefined || picked === '' ? undefined : picked
-      },
-      logger: ctx.logger,
-    }),
+    actions: {
+      registerTool: (tools, options) => registerWorkBuddyImageTool(tools, imageToolDeps, options),
+      registerSkill: skills => registerWorkBuddyImageSkill(skills, ctx.logger),
+    },
   })
 
-  // 视频工具：同一注册机，执行层是 submitVideo→pollVideoTask→downloadVideo。
-  const syncVideoTool = mountOptionalTool({
+  // 视频工具：执行层是 submitVideo→pollVideoTask→downloadVideo。完整说明书同样
+  // 放在运行时 skill `workbuddy-draw-video` 里；只有 `runtimeSkillGuides` 显式
+  // 开启且注册成功时才发精简 description，否则保留完整说明。视频 schema 的 12 个
+  // 参数是固定下限，精简后约 335 tokens（原 766）。
+  const videoToolDeps: VideoToolDeps = {
+    resolveCredential: toolCredential('videoToolEnabled'),
+    resolveNextCredential: mediaFailover('videoToolEnabled'),
+    listMediaModels: (credential, signal) => client.fetchMediaModels(credential, signal),
+    submitVideo: (credential, request, signal) => client.submitVideo(credential, request, signal),
+    pollVideoTask: (credential, taskId, signal) => client.pollVideoTask(credential, taskId, signal),
+    preferredVideoModel: (credential, tag) =>
+      regionStateOf(current(), regionOf(credential.domain)).preferredVideoModels?.[tag],
+    downloadVideo: (credential, url, signal) => client.downloadVideo(credential, url, signal),
+    logger: ctx.logger,
+  }
+  const syncVideoTool = mountOptionalSurface({
     wanted: value => videoToolRegionOf(value) !== undefined,
-    register: tools => registerWorkBuddyVideoTool(tools, {
-      resolveCredential: toolCredential('videoToolEnabled'),
-      resolveNextCredential: mediaFailover('videoToolEnabled'),
-      listMediaModels: (credential, signal) => client.fetchMediaModels(credential, signal),
-      submitVideo: (credential, request, signal) => client.submitVideo(credential, request, signal),
-      pollVideoTask: (credential, taskId, signal) => client.pollVideoTask(credential, taskId, signal),
-      preferredVideoModel: (credential, tag) =>
-        regionStateOf(current(), regionOf(credential.domain)).preferredVideoModels?.[tag],
-      downloadVideo: (credential, url, signal) => client.downloadVideo(credential, url, signal),
-      logger: ctx.logger,
-    }),
+    actions: {
+      registerTool: (tools, options) => registerWorkBuddyVideoTool(tools, videoToolDeps, options),
+      registerSkill: skills => registerWorkBuddyVideoSkill(skills, ctx.logger),
+    },
   })
 
   /**
@@ -3261,24 +3338,26 @@ export function apply(ctx: Context, config: Config): void {
         const order: readonly WorkBuddyRegion[] = preferred === undefined
           ? REGION_KEYS
           : [preferred, ...REGION_KEYS.filter(region => region !== preferred)]
+        let readOnlyError: unknown
         for (const region of order) {
           if (!regionEnabled(live, region)) continue
-          try { return await stacks[region].store.resolve() } catch { continue }
+          try {
+            return await stacks[region].store.resolve()
+          } catch (error: unknown) {
+            if (isReadOnlyCredentialError(error)) readOnlyError = error
+            continue
+          }
         }
+        if (readOnlyError !== undefined) throw readOnlyError
         throw new Error('dsh-connect-workbuddy: no signed-in WorkBuddy account is available for web search')
       },
       refreshToken: async (credential: WorkBuddyCredential): Promise<WorkBuddyCredential> => {
-        const outcome = await client.refreshToken(credential)
-        const refreshed: WorkBuddyCredential = {
-          ...credential,
-          accessToken: outcome.accessToken,
-          ...outcome.refreshToken === undefined ? {} : { refreshToken: outcome.refreshToken },
-          ...outcome.expiresInSec === undefined ? {} : { expiresAtMs: Date.now() + outcome.expiresInSec * 1000 },
-          ...outcome.domain === undefined ? {} : { domain: outcome.domain },
-          lastRefreshAtMs: Date.now(),
-          source: 'dsh',
-        }
-        return refreshed
+        // Search retries use the same owner gate and guarded vault write as
+        // every other renewal path; a raw client.refreshToken() here would
+        // rotate desktop/import refresh tokens and bypass persistence.
+        // Read-only desktop credentials may still pick up a newer token the
+        // desktop app wrote, without the plugin rotating anything.
+        return await stacks[regionOf(credential.domain)].store.refreshAfterSessionDead(credential)
       },
       cnBase: () => {
         const resolved = resolveCnGateway(regionStateOf(current(), 'cn').cnBase)
@@ -3734,12 +3813,23 @@ export function apply(ctx: Context, config: Config): void {
      * account rate-limited while the pool has already moved past its cooldown.
      */
     accountExclusions: async (region: WorkBuddyRegion) => {
+      const accounts = await stacks[region].store.accounts()
       const probes = await readPoolProbes(region)
       const nowMs = Date.now()
       const out: Record<string, WorkBuddyWebPoolExclusion> = {}
-      for (const [accountId, probe] of Object.entries(probes)) {
-        const excludedBy = exclusionOf(probe, nowMs)
-        if (excludedBy !== undefined) out[accountId] = excludedBy
+      for (const account of accounts) {
+        const probe = probes[account.id]
+        const excludedBy = poolExclusionOf({
+          account: {
+            id: account.id,
+            accountName: account.accountName,
+            ...account.credentialOwner === undefined ? {} : { credentialOwner: account.credentialOwner },
+            ...account.enterprise === true ? { enterprise: true } : {},
+          },
+          ...probe === undefined ? {} : { probe },
+          tokenExpiresAtMs: account.tokenExpiresAtMs,
+        }, nowMs)
+        if (excludedBy !== undefined) out[account.id] = excludedBy
       }
       return out
     },
@@ -4133,6 +4223,7 @@ export function apply(ctx: Context, config: Config): void {
           .map(account => ({
             id: account.id,
             accountName: account.accountName,
+            ...account.credentialOwner === undefined ? {} : { credentialOwner: account.credentialOwner },
             ...account.enterprise === true ? { enterprise: true } : {},
             tokenExpiresAtMs: account.tokenExpiresAtMs,
             ...account.credentialIssuedAtMs === undefined ? {} : { tokenIssuedAtMs: account.credentialIssuedAtMs },
@@ -4444,7 +4535,22 @@ export function apply(ctx: Context, config: Config): void {
         const target = regionTargetModel(region)
         if (target === undefined) return undefined
         const store = stacks[region].store
-        const credential = await store.credentialForUse(accountId).catch(() => undefined)
+        let credential: WorkBuddyCredential | undefined
+        try {
+          credential = await store.credentialForUse(accountId)
+        } catch (error: unknown) {
+          const accounts = await store.accounts().catch(() => [])
+          return {
+            accountId,
+            accountName: accounts.find(account => account.id === accountId)?.accountName ?? '',
+            result: {
+              modelId: target,
+              outcome: 'failed' as const,
+              status: 0,
+              message: error instanceof Error ? error.message : String(error),
+            },
+          }
+        }
         if (credential === undefined) {
           return {
             accountId,
@@ -4600,7 +4706,7 @@ export function apply(ctx: Context, config: Config): void {
         )
         const store = stacks[region].store
         for (const [id, credential] of changes) {
-          await store.addOAuthAccount(credential).catch(error => {
+          await store.addOAuthAccount(credential, 'import').catch(error => {
             throw new Error(
               'imported account ' + id + ' could not be stored: '
               + (error instanceof Error ? error.message : String(error)),
@@ -4657,7 +4763,8 @@ export function apply(ctx: Context, config: Config): void {
    * (#373) but never `resolve()`: the saved selection and the store's runtime
    * rotation state stay untouched, so this is per-request borrowing rather
    * than a silent change of who pays. A token the local file says is expired
-   * is refreshed first, never sent to the edge as-is.
+   * is refreshed first for renewable owners, never sent to the edge as-is;
+   * expired read-only credentials already carry an exclusion from `rankPool`.
    *
    * Uses `localPoolMembers`, NOT `poolMembersOf`. This runs on the failure path
    * of a request the user is already waiting on, and `poolMembersOf` fetches
@@ -4689,7 +4796,7 @@ export function apply(ctx: Context, config: Config): void {
       // just limited would burn a round trip to learn what we already recorded.
       if (row.excludedBy !== undefined) continue
       if (tried.has(row.account.id)) continue
-      const credential = await stacks[region].store.credentialForUse(row.account.id)
+      const credential = await stacks[region].store.credentialForUse(row.account.id).catch(() => undefined)
       if (credential !== undefined) return credential
     }
     return undefined
@@ -4724,7 +4831,7 @@ export function apply(ctx: Context, config: Config): void {
     const excluded = members
       .map(member => ({
         id: member.account.id,
-        excludedBy: exclusionOf(member.probe, nowMs) ?? creditFloorExclusion(member, creditFloor),
+        excludedBy: poolExclusionOf(member, nowMs, creditFloor),
       }))
       .filter((entry): entry is { id: string, excludedBy: WorkBuddyPoolExclusion } => entry.excludedBy !== undefined)
     if (excluded.length === 0) {
@@ -4752,6 +4859,7 @@ export function apply(ctx: Context, config: Config): void {
    */
   function poolExclusionClause(reason: WorkBuddyPoolExclusion): string {
     switch (reason) {
+      case 'credential-expired': return '账号登录已过期'
       case 'rate-limited': return '账号被限流'
       case 'out-of-credit': return '账号积分耗尽'
       case 'model-busy': return '账号撞上模型繁忙'
@@ -4804,6 +4912,7 @@ export function apply(ctx: Context, config: Config): void {
         account: {
           id: account.id,
           accountName: account.accountName,
+          ...account.credentialOwner === undefined ? {} : { credentialOwner: account.credentialOwner },
           ...account.enterprise === true ? { enterprise: true } : {},
         },
         ...fresh ? { credits: reading } : {},
@@ -5206,6 +5315,7 @@ export function apply(ctx: Context, config: Config): void {
         account: {
           id: account.id,
           accountName: account.accountName,
+          ...account.credentialOwner === undefined ? {} : { credentialOwner: account.credentialOwner },
           ...account.enterprise === true ? { enterprise: true } : {},
         },
         // Keep package deadlines in the snapshot used by request routing:
@@ -5983,6 +6093,11 @@ export function apply(ctx: Context, config: Config): void {
    * account, and in the steady state a pass is a local file read that sends
    * nothing. The interval only bounds how late a refresh can be, and 30 minutes
    * matches the two reward heartbeats so the whole plugin wakes on one rhythm.
+   *
+   * The switch is per region and gates early renewal in the credential store
+   * too: turning it off stops the next on-use early refresh immediately, not
+   * only this timer. The timer still only covers pool members; the store gate
+   * covers every hand-out path for the region (see `needsRefresh` in auth.ts).
    * -------------------------------------------------------------------- */
   const credentialTimers: Partial<Record<WorkBuddyRegion, ReturnType<typeof setTimeout>>> = {}
   const credentialRunning: Partial<Record<WorkBuddyRegion, boolean>> = {}
@@ -6014,8 +6129,9 @@ export function apply(ctx: Context, config: Config): void {
    * succeed must not stop the rest of the pool, and `refreshNow` already leaves a
    * usable unexpired token in place when it fails.
    *
-   * Members only, and ALL of them: an account the user checked into the pool is
-   * one that can serve a request, whatever kind of account it is.
+   * Members only, and only renewable owners: plugin OAuth and legacy unknown
+   * sessions are renewed, while desktop and imported credentials stay read-only
+   * even when they are checked into the pool.
    */
   async function credentialRefreshTick(region: WorkBuddyRegion): Promise<void> {
     if (credentialRunning[region] === true) return
@@ -6025,6 +6141,7 @@ export function apply(ctx: Context, config: Config): void {
       // must stop the work, and the settings object is live.
       if (!credentialRefreshEnabled(region)) return
       for (const member of await poolMemberAccounts(region)) {
+        if (!isRenewableCredentialOwner(member.credentialOwner ?? 'unknown')) continue
         await stacks[region].store.credentialForUse(member.id).catch(() => undefined)
       }
       scheduleCredentialRefresh(region, CREDENTIAL_IDLE_MS)

@@ -76,6 +76,16 @@ async function waitForLiveRoster(ctx: Context): Promise<void> {
   ).toEqual(['glm-5.3', 'space-bunny'])
 }
 
+// The catalog initially serves the fallback. The asynchronous scan processes
+// CN before Global, including the credential files on disk. Give both the
+// startup scan and the scan after sign-in the same budget as the live roster.
+function globalModelCount(ctx: Context) {
+  return expect.poll(
+    async () => (await ctx.llm.listModels('workbuddy-global')).length,
+    { timeout: 15_000, interval: 25 },
+  )
+}
+
 /** Mount the plugin with a direct `apply()`, sharing one mutable config. */
 function mountWorkBuddy(ctx: Context, config: Record<string, unknown>): void {
   liveConfig = config
@@ -97,7 +107,7 @@ describe('issue #12: a region with no account must not advertise models', () => 
 
     // Global: no account → advertises nothing. This is the reported symptom:
     // 20 fallback models that can only 401.
-    await expect.poll(async () => (await ctx.llm.listModels('workbuddy-global')).length).toBe(0)
+    await globalModelCount(ctx).toBe(0)
 
     // The provider itself must STAY registered: its settings card and account
     // picker are how the user signs the region in. Hiding the group is a
@@ -113,7 +123,7 @@ describe('issue #12: a region with no account must not advertise models', () => 
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(MemorySettings)
     mountWorkBuddy(ctx, { authFile })
-    await expect.poll(async () => (await ctx.llm.listModels('workbuddy-global')).length).toBe(0)
+    await globalModelCount(ctx).toBe(0)
 
     // The user signs in to the international desktop app.
     const dir = join(authFile, '..')
@@ -129,7 +139,7 @@ describe('issue #12: a region with no account must not advertise models', () => 
     // Any settings change re-runs the scan (the card's "detect accounts again"
     // also reports usability through its own route).
     await ctx.settings.update(WorkBuddy.WORKBUDDY_SETTINGS_NS, { regions: { global: { enabledModelIds: ['gpt-5.6-sol'] } } })
-    await expect.poll(async () => (await ctx.llm.listModels('workbuddy-global')).length).toBeGreaterThan(0)
+    await globalModelCount(ctx).toBeGreaterThan(0)
   })
 })
 

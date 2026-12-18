@@ -121,7 +121,7 @@ Settings:
 
 Behaviour and limits:
 
-- **Searches as the current account**: the region follows the requesting model's route (`workbuddy` → CN, `workbuddy-global` → international) and uses that region's currently selected account. An expired token is refreshed in memory through this plugin's existing refresh chain; the desktop app's auth file is never written.
+- **Searches as the current account**: the region follows the requesting model's route (`workbuddy` → CN, `workbuddy-global` → international) and uses that region's currently selected account. A renewable token that needs renewal goes through the same owner gate and vault persistence as every other path; desktop and imported credentials are never rotated, and a desktop session may be re-read once if the desktop app already wrote a newer token. The desktop app's auth file is never written.
 - **Zero conflicts**: a distinct provider id that does not replace the built-in `deepseek-official` / `deepseek-search-api`, and no hard-coded patch change — the host `searchProvider` is driven by the switch and restored when it is turned off. Even with other search plugins installed each stays independent; turning the switch off (or a normal uninstall) restores the host setting. If the process is force-killed before cleanup, the next start with the switch off retracts any leftover pointer.
 - **Signed out means an error, not a silent fallback**: this provider's `available()` is always true (it does not pre-check sign-in), so a signed-out desktop app fails in the search request itself (e.g. `WB_SEARCH_SESSION_DEAD`) rather than quietly switching to DeepSeek. Turn the switch off (which restores the host setting) or pick another provider in the dropdown to revert.
 - **Search only, not fetch**: `web_fetch` stays on the host's own fetch backend, unrelated to this feature.
@@ -167,6 +167,8 @@ Only **https** is accepted, on a subdomain of `copilot.tencent.com`, `tencentbud
 A machine usually carries more than one WorkBuddy sign-in. The **account pool** turns that into a single click: tick the accounts you want into the pool, then press **Check in selected** or **Test selected**; switch on **Enable the account pool** and the plugin will carry on through a failure by itself.
 
 **Each region (domestic / international) has its own independent pool** — membership and target model never affect the other side, because the two sides' accounts belong to different upstream stacks.
+
+**Early renewal of logins:** each region has an independent **Refresh credentials close to expiry** switch, **on by default**. It applies to plugin-owned sessions and legacy unknown-source records. While it is on, a renewable login within 5 days of expiry — or within a quarter of its own lifetime when that comes first — is refreshed ahead of time whenever it is used; the background pass checks renewable pool members. Desktop and imported credentials are read-only and are never refreshed. When it is off, no early refresh happens on any path: a still-valid renewable login is used as-is, and an expired renewable login is refreshed on demand the next time it is needed. Turning one region's switch off never changes the other region's setting.
 
 > **In a narrow column this table becomes stacked cards.** The configuration page lives inside the Settings panel, whose content column is **564px** (800px panel minus a 188px nav rail) — five columns do not fit, so when the TABLE itself is narrower than 700px (a container query, not the viewport) each row turns into three lines: the account and its actions get a full line each, and the three facts between them share one. Measured in that column: **96px** per row (was 157px, with the account name clipped to "用户75"), and the name no longer truncates. The wide layout is unchanged.
 
@@ -261,7 +263,7 @@ One class of state in the pool **does not go through a draft**: probe results, c
 
 ## Install
 
-> **Maintained host target.** Version `5.40.2-fork.2` supports DSH `0.3.0-rc.2` and `0.3.0-rc.3`. Existing Alpha4 profiles use their current maintenance pin.
+> **Maintained host target.** Version `5.41.1-fork.1` supports DSH `0.3.0-rc.2`, `0.3.0-rc.3` and `0.3.0-rc.4`. Existing Alpha4 profiles use their current maintenance pin.
 
 > ⚠️ **For the CN 「channel verification」 400 (`code 11128`), make sure the plugin is ≥ 5.14.1.** From 5.13.1 the plugin rewrites the known fixed fingerprints **before the request is sent**, and 5.14.0 adds the Web-GUI paragraph's SECOND sentence (#167, the branch still reproducing on 5.13.1); 5.12.x and earlier only had the neutral-head + zero-width ladder, which measured **400 on every rung** for the same body (matrix in [#164](https://github.com/dingminhua/dsh-connect-workbuddy/issues/164)). Anyone left on an older build keeps hitting a 400 that is already fixed, and it looks like "fails every single time, restarting does nothing".
 >
@@ -286,14 +288,14 @@ One class of state in the pool **does not go through a draft**: probe results, c
 
 ### Supported host range
 
-The maintained package declares `engines.dsh: 0.3.0-rc.2 || 0.3.0-rc.3`. DSH applies that range when admitting the bundle. The table below describes the underlying dependency peer ranges.
+The maintained package declares `engines.dsh: 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4`. DSH applies that range when admitting the bundle. The table below describes the underlying dependency peer ranges.
 
 | Host version | Dependency peer range |
 | --- | --- |
 | `0.1.7-rc.1` – `0.1.7-rc.2` | ✅ supported |
 | `0.2.x` **GA** (`0.2.0`, `0.2.1`, …) | ✅ supported (verified from 2.1.2) |
 | `0.2.x` **prerelease** (`0.2.0-rc.1`, `0.2.1-rc.1`, …) | ⚠️ outside the declared range — see below |
-| `0.3.0-rc.1` / `0.3.0-rc.2` / `0.3.0-rc.3` | In range; settings use React 19 and slots load through the browser bundle |
+| `0.3.0-rc.1` / `0.3.0-rc.2` / `0.3.0-rc.3` / `0.3.0-rc.4` | In range; settings use React 19 and slots load through the browser bundle |
 | `0.4.0-0` and above | ❌ explicitly refused (that line is unverified) |
 | `0.1.6` and earlier | ❌ explicitly refused (0.1.5 users should stay on v2.0.15) |
 

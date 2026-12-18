@@ -13,6 +13,7 @@
  */
 
 import type { WorkBuddyBusyLevel } from './busy.ts'
+import type { WorkBuddyCredentialOwner } from './credential-owner.ts'
 import type { WorkBuddyPromo } from './promo.ts'
 import { parseUpstreamResetAt, redactUpstreamText } from './probe.ts'
 import type { WorkBuddyCatalogDegradation } from './upstream.ts'
@@ -1387,6 +1388,8 @@ export interface WorkBuddyWebAccount {
   accountName: string
   domain: string
   source: 'desktop' | 'dsh'
+  /** Which session owns this credential; the card's owner tag reads this. */
+  credentialOwner?: WorkBuddyCredentialOwner
   tokenExpiresAtMs: number
   selected: boolean
   /**
@@ -2185,6 +2188,7 @@ export interface WorkBuddyWebTpsAnswer {
 /** Why one account is currently out of the pool. */
 export type WorkBuddyWebPoolExclusion =
   | 'unusable'
+  | 'credential-expired'
   | 'rate-limited'
   /**
    * The MODEL this account was measured against is loaded, not the account.
@@ -2239,6 +2243,11 @@ export interface WorkBuddyWebBenefit {
 export interface WorkBuddyWebPoolAccount {
   accountId: string
   accountName: string
+  /**
+   * Which session owns this row's credential. ABSENT on legacy hosts that do
+   * not send it; the card then renders the tag as 未知.
+   */
+  credentialOwner?: WorkBuddyCredentialOwner
   /**
    * The credential belongs to an enterprise/education tenant (issues #124/#129).
    *
@@ -2500,16 +2509,18 @@ export interface WorkBuddyWebPool {
   /** Auto-light "active today" via ACP (issue #286). Absent means OFF. */
   growthActivity?: boolean
   /**
-   * Whether the plugin renews pooled credentials near expiry by itself.
+   * Whether the plugin refreshes this region's logins EARLY while they are close
+   * to expiring. Opt-OUT: absent means ON.
    *
-   * Opt-OUT: absent means ON. A deliberate departure from the three switches
-   * above, all of which default off — the difference is what it costs. A pass
-   * with nothing due is a local read, sends no upstream request, never spends
-   * credit, and never changes which account serves a request.
-   *
-   * A PEER of those three rather than a sub-option of any: it covers every pool
-   * member (consumer and enterprise alike) and runs on its own clock, so it keeps
-   * working on days when the rewards were already settled.
+   * A deliberate departure from the three opt-in switches above because a pass
+   * with nothing due is a local read: no upstream request, no credit spent, and
+   * no change to which account serves a request. The background pass covers
+   * every renewable pool member (consumer and enterprise alike); desktop and
+   * imported credentials are read-only and skipped. Legacy unknown records are
+   * renewable and become plugin-owned on success. When `false`, still-valid
+   * renewable credentials inside the window are handed out unchanged; an
+   * already-expired renewable login is refreshed on demand the next time it is
+   * needed.
    */
   refreshCredentials?: boolean
   /**

@@ -1,5 +1,39 @@
 # Changelog
 
+## 5.41.1-fork.1 (2026-12-19)
+
+- 合入上游凭据来源隔离、账号池保存和国际版积分修复。保留账号池布局和 RC.2、RC.3 支持，允许 RC.4 加载插件，运行时与宿主共享 Schemastery。
+- Includes upstream fixes for credential ownership, account pool saves and international credits. Adds RC.4 support, keeps the account pool layout and support for RC.2 and RC.3, and shares Schemastery with the host.
+
+## 5.41.1 (2026-12-19)
+
+### Fixes
+
+- 凭据按来源隔离续期：桌面端与导入凭据只读，插件自有 OAuth 会话独立续期；旧版无 owner 记录在存在 live 桌面文件时迁移为 desktop/read-only，无 live 桌面文件时保留兼容续期。显式插件/导入会话优先于桌面扫描，刷新写回增加锁内代次校验，避免在途旧刷新覆盖新 OAuth 登录（#451 / PR #452）。
+- 修复账号池保存后开关回弹：Host 返回旧值时校验落盘结果，scope fallback 补验 `autoCheckin`；模型/区域整 slot 保存只向 Host 发送自有字段，避免浏览器陈旧 `pool` 覆盖权威配置（#455 / PR #461）。
+- 修复剩余时间与探测年龄在舍入进位处显示“约 60 分钟”“约 48 小时”：59.6 分钟改为约 1 小时，47.9 小时改为约 2 天，恢复时间与剩余时间保持一致（#454 / PR #460）。
+- 长模型名优先省略，避免在窄行中把右侧倍率徽章挤出宿主可见区域（PR #457）。
+
+## 5.41.0 (2026-12-17)
+
+### Changes
+
+- 生图与视频工具的完整说明书可选由运行时 skill `workbuddy-draw-image` / `workbuddy-draw-video` 按需承载，由新的顶层能力开关 `runtimeSkillGuides` 显式控制，**默认关闭**：关闭时两个工具保持旧版完整 description，模型始终能读到全部规则；显式开启且 `skills` 服务注册成功时，工具 schema 才切换为精简入口（生图 DSH 估算常驻约 2104 → 165 tokens，视频约 766 → 335 tokens），完整规则由宿主提供的 skill 加载工具读取。skills 服务缺席、注册失败或被卸载时自动回退旧版完整 description，旧宿主行为不变。能力开关交由部署方确认模型在所有 Agent scope 都能加载 runtime skill；插件不检查其他插件或工具的注册，避免按具体工具是否在场改变行为。
+- 压缩后的运行时 skill 正文保留全部行为规则：生图 5590 字符（原 7992，降约 30%，补回旧版「回复里翻译成中文」指令），视频 1860 字符（原 2323，降约 20%）；参数名称、类型、items、required 与校验逻辑全部不变，`imageToolEnabled` / `videoToolEnabled` 逐区授权与工具注册逻辑不变。生图与视频共用同一份 `optional-tool-surface.ts` 状态机与 `runtime-skill.ts` 注册底座，两边独立开关、互不影响。
+
+### Fixes
+
+- 修复 `@deepseek-ai/schemastery` 被当作生产依赖安装、导致 profile 副本遮蔽宿主版本的问题：改为仅 `peerDependencies + devDependencies`，同步 lockfile、安装文档与发布核对项，避免 `undo_doctor` 报 schemastery/cosmokit shadow 及宿主精确版本安装冲突（#447 / PR #449）。
+- 修复「自动刷新即将过期的登录」保存后弹回开启：Host 的账号池状态文档漏传 `refreshCredentials`，卡片因字段缺失按默认开启显示，导致已将 `false` 写入配置的账户看起来关不掉。现在状态文档显式返回真实的 `true`/`false`，保存后界面与落盘值一致。
+- 修复关闭「自动刷新即将过期的登录」后仍会提前刷新：该区开关关闭时，后台轮次以及聊天、读积分、探测、签到、测试等所有使用路径都不再刷新「距到期不足 5 天或寿命四分之一」窗口内仍然有效的凭据；真正过期的凭据在下次被使用时仍会按需刷新一次。开关按区域生效，覆盖手动选择的非池账号；CLI 诊断也不再提前刷新。默认值保持开启，两区互不影响；卡片提示文案同步说明开启与关闭的实际行为。
+
+## 5.40.3 (2026-12-17)
+
+### Fixes
+
+- 修复 5.40.2 的国际版积分回归：`CapacityUnit` 同时接受单数 `credit` 与复数 `credits`，国际版 Bonus Pack 不再被过滤；`point` 云服务资源点仍排除，单位缺失时的 `resource_points` 兜底与旧响应兼容语义保持不变（#441 / PR #442）。
+- 上游显式报告 `usage.credit=0` 时，回复页脚改为「上游报告 0 积分（实际扣费未确认）」，不再把报告值表述成确定的实际消耗；正数、部分结算与未报告语义不变（#435 / PR #443）。
+
 ## 5.40.2-fork.2 (2026-12-17)
 
 - 在保留 DSH RC.2 的同时允许 RC.3 加载插件。

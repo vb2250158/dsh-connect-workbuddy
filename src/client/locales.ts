@@ -97,6 +97,7 @@ export const en = {
   'row.turnCreditsLast': '· most recent priced turn {last}',
   'row.footerCredits': 'WorkBuddy · {amount} credits used',
   'row.footerCreditsPartial': 'WorkBuddy · {amount} credits reported',
+  'row.footerCreditsZeroReported': 'WorkBuddy · upstream reported 0 credits (actual charge unconfirmed)',
   'row.turnCreditsUnknown': '· {count} turn(s) the upstream did not price',
   'row.refresh': 'Refresh',
   'row.refreshing': 'Refreshing…',
@@ -427,6 +428,7 @@ export const en = {
   // a query, not a warning, so it never turns a months-away date into a banner.
   'row.nextExpiryHint': 'Next expiry: {amount} credits on {time}',
   'row.poolExcludedRateLimited': 'Rate limited',
+  'row.poolExcludedExpired': 'Sign-in expired',
   'row.poolExcludedModelBusy': 'Model busy',
   'row.poolExcludedOutOfCredit': 'Out of credits',
   // #376: proactive safety-line exclusion — credits remain, just under the floor.
@@ -499,13 +501,13 @@ export const en = {
   'row.poolAutoCheckin': 'Check in automatically each day',
   'row.poolAutoCheckinHint': 'On: the plugin claims the daily check-in for the accounts checked into this pool, once a day, in the background. It reads first and never re-claims an account already checked in, so a restart cannot double-claim. Off: nothing runs until you press the button. A missed day resets the streak.',
   // A peer of the switches around it, so the copy names what it does rather than
-  // its relation to check-in: it renews EVERY pooled account, consumer and
-  // enterprise alike, and it keeps running on days when the rewards are settled.
+  // its relation to check-in: the background pass renews every pooled account,
+  // while the on-use gate covers every account in the region (pool member or not).
   // The margin is 5 days OR a quarter of the token's own lifetime, whichever
   // comes first — stated in days here because that is what a user can reason
   // about, and the ratio only matters for a token that is not 28 days long.
   'row.poolRefreshCredentials': 'Refresh credentials close to expiry',
-  'row.poolRefreshCredentialsHint': 'On: a background pass refreshes any pooled sign-in within 5 days of expiry, or within a quarter of its own lifetime when that comes first. Nothing due means no request.',
+  'row.poolRefreshCredentialsHint': 'Applies to plugin-owned sessions and legacy unknown-source records. On: a renewable login within 5 days of expiry, or within a quarter of its own lifetime (whichever comes first), is refreshed ahead of time whenever used; the background pass checks renewable pool members. Desktop and imported credentials are read-only and never refreshed. Off: no early refresh; an expired renewable login is refreshed on demand next time it is used.',
   // Growth center (issue #286) — both switches opt-in, both regions.
   'row.poolGrowthRedeem': 'Redeem growth rewards automatically',
   'row.poolGrowthRedeemHint': 'On: once a day the plugin redeems any streak tier the gateway marks available, for each pooled account. Locked tiers are skipped, so repeat runs write nothing. Available in both regions.',
@@ -599,6 +601,14 @@ export const en = {
   'row.poolValidityExpired': 'Sign-in expired',
   'row.poolValidityRenewed': 'Renewed {date}',
   'row.poolValidityRenewedUnknown': 'Renewal date unknown',
+  'row.poolOwnerPlugin': 'Plugin',
+  'row.poolOwnerDesktop': 'Desktop',
+  'row.poolOwnerImport': 'Imported',
+  'row.poolOwnerUnknown': 'Unknown',
+  'row.poolOwnerPluginHint': 'Owned by the plugin; renewed automatically',
+  'row.poolOwnerDesktopHint': 'Owned by the WorkBuddy desktop app; read-only, not renewed',
+  'row.poolOwnerImportHint': 'User-imported; read-only, not renewed',
+  'row.poolOwnerUnknownHint': 'Unknown; renewed automatically and becomes plugin-owned on success',
   'row.poolServingOutside': '“{account}” is serving right now but is not in this pool: rotation will not pick it, and batch check-in and test will not touch it.',
   'row.poolUnsavedMembers': 'Selection changed — save to apply',
   // Manual priority ordering: the rank badge and the ↑/↓ move arrows. The badge
@@ -1006,6 +1016,7 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   'row.turnCreditsLast': '· 最近一次计价 {last}',
   'row.footerCredits': 'WorkBuddy · 本轮消耗 {amount} 积分',
   'row.footerCreditsPartial': 'WorkBuddy · 本轮已报 {amount} 积分',
+  'row.footerCreditsZeroReported': 'WorkBuddy · 上游报告 0 积分（实际扣费未确认）',
   'row.turnCreditsUnknown': '· 另有 {count} 轮上游未报价',
   'row.refresh': '刷新',
   'row.refreshing': '正在刷新…',
@@ -1297,6 +1308,7 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   // 这是查询、不是警告，所以几个月后的日期也不会变成横幅。
   'row.nextExpiryHint': '最近到期：{amount} 积分 · {time}',
   'row.poolExcludedRateLimited': '被限流',
+  'row.poolExcludedExpired': '登录已过期',
   'row.poolExcludedModelBusy': '模型繁忙',
   'row.poolExcludedOutOfCredit': '积分耗尽',
   // #376：主动安全线排除——还有积分，只是低于用户设的下限。
@@ -1372,7 +1384,7 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   // 「登录」而不是「凭据」：卡片其他地方（「登录有效期至」「它保留自己的登录
   // 状态」）就是这么称呼这件事的，用户更能直接想到过期会发生什么。
   'row.poolRefreshCredentials': '自动刷新即将过期的登录',
-  'row.poolRefreshCredentialsHint': '开启：后台轮次会刷新池内距到期不足 5 天、或不足自身寿命四分之一的登录凭据（取更早者）。没有需要刷新的账号时不发请求。',
+  'row.poolRefreshCredentialsHint': '作用于插件扫码持有的登录与来源未知的旧版记录。开启：可续期登录距到期不足 5 天、或不足自身寿命四分之一（取更早者）时，使用该账号会提前刷新；后台轮次只检查可续期的池成员。桌面端与导入凭据只读，不会续期。关闭：不会提前刷新；可续期登录真正过期后，下次使用时才按需刷新一次。',
   // 成长中心（issue #286）：两个开关均默认关闭，两个区都可用。
   'row.poolGrowthRedeem': '自动兑换成长奖励',
   'row.poolGrowthRedeemHint': '开启：插件每天为池内每个账号兑换上游标记为可领的连签档位，已锁的档位跳过，因此重复运行不会重复写。国内版与国际版均可用。',
@@ -1459,6 +1471,14 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   'row.poolValidityExpired': '登录已过期',
   'row.poolValidityRenewed': '续期于 {date}',
   'row.poolValidityRenewedUnknown': '续期日期未知',
+  'row.poolOwnerPlugin': '插件',
+  'row.poolOwnerDesktop': '桌面端',
+  'row.poolOwnerImport': '导入',
+  'row.poolOwnerUnknown': '未知',
+  'row.poolOwnerPluginHint': '插件持有，自动续期',
+  'row.poolOwnerDesktopHint': 'WorkBuddy 桌面端持有，只读，不续期',
+  'row.poolOwnerImportHint': '用户导入，只读，不续期',
+  'row.poolOwnerUnknownHint': '未知，自动续期，成功后转为插件',
   'row.poolServingOutside': '「{account}」正在使用，但不在这个池里：轮换不会挑它，批量签到与测试也不会动它。',
   'row.poolUnsavedMembers': '勾选已改动 —— 保存后生效',
   // 手动优先级排序：排序徽标与 ↑/↓ 移动按钮。徽标不可点（只描述当前顺序），箭头负责调整。

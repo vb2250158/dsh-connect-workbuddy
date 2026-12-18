@@ -62,7 +62,7 @@ dsh plugin --profile desktop exec dsh-connect-workbuddy doctor   # 第一行确�
 
 ### 受支持的宿主范围
 
-此维护版支持 DSH `0.3.0-rc.2` 和 `0.3.0-rc.3`。0.3.0 RC 使用 React 19，`SlotCore` 从浏览器 `/client` 入口加载。
+此维护版支持 DSH `0.3.0-rc.2`、`0.3.0-rc.3` 和 `0.3.0-rc.4`。0.3.0 RC 使用 React 19，`SlotCore` 从浏览器 `/client` 入口加载。
 宿主通过 `engines.dsh` 核对精确版本。各个 `dsh-*` peer 为依赖解析保留历史范围，且上界为 `<0.4.0-0`。
 完整版本判定表与预发布说明见[安装 · 受支持的宿主范围](docs/README/07-安装.md)。
 
@@ -73,7 +73,7 @@ dsh plugin --profile desktop exec dsh-connect-workbuddy doctor   # 第一行确�
 | 双供应商并行 | 国内版 `workbuddy` / 国际版 `workbuddy-global`，可同时在线，按 tab 分栏管理 | [功能特性](docs/README/02-功能特性.md) |
 | 模型管理 | 刷新目录、逐项勾选（草稿需保存）、默认推理档、图片输入、可关闭思考、活动徽标与繁忙度 | [功能特性](docs/README/02-功能特性.md) |
 | 自动刷新倍率 | 默认开启、每 6 小时只读重读已保存行的价格与活动徽标，不增删模型；带抖动、失败退避与 429 处理 | [功能特性](docs/README/02-功能特性.md) |
-| 账号池 | 多选账号、批量签到/测试、开启后自动换号；成员默认空、显式勾选 | [账号池](docs/README/06-账号池.md) |
+| 账号池 | 多选账号、批量签到/测试、开启后自动换号；成员默认空、显式勾选；每区独立的「自动刷新即将过期的登录」开关 | [账号池](docs/README/06-账号池.md) |
 | 只读积分读数 | 卡片与输入框胶囊显示余额，按会话模型自动切区，每 5 分钟刷新 | [功能特性](docs/README/02-功能特性.md) |
 | 生图 / 生视频 | `workbuddy_draw_image` / `workbuddy_draw_video`，默认关闭、逐区授权，**会真实扣费** | [功能特性](docs/README/02-功能特性.md) |
 | 联网搜索 | 让 DSH 的 `web_search` 走 WorkBuddy 登录态，默认关闭 | [联网搜索](docs/README/03-联网搜索.md) |
