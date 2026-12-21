@@ -49,6 +49,7 @@ import { formatCredits } from './credit-format.ts'
 import { lapsingOf } from './credit-lapse.ts'
 import { credentialOwnerText, credentialValidity, credentialValidityText } from './credential-validity.ts'
 import { BusyOverlay } from './BusyOverlay.tsx'
+import { CreditDetailButton } from './CreditDetailButton.tsx'
 import { DeviceModeBlockedDialog, DeviceProfileDialog } from './DeviceProfileDialog.tsx'
 import type { RealTierAvailability, WorkBuddyDeviceDerived, WorkBuddyDeviceMode, WorkBuddyDeviceProfile } from './device-profile.ts'
 import type { WorkBuddySettingsKey } from './locales.ts'
@@ -1129,6 +1130,26 @@ export function AccountPool(props: AccountPoolProps): ReturnType<typeof h> | nul
    * each of them triggers (the same reason the batch is serialized).
    */
   const autoRetested = useRef(new Set<string>())
+  const [retryClock, setRetryClock] = useState(0)
+  useEffect(() => {
+    if (!mounted.current || pool === undefined || !active.enabled) return
+    const now = Date.now()
+    const nextRetryAtMs = pool.accounts.reduce((nearest, account) => {
+      if (!active.memberAccountIds.includes(account.accountId) || autoRetested.current.has(account.accountId)) return nearest
+      const probe = account.probe
+      if (probe === undefined || probe.retryAtMs === undefined || probe.retryAtMs <= now) return nearest
+      if (probe.outcome !== 'rate-limited' && probe.outcome !== 'model-busy'
+        && probe.outcome !== 'unavailable' && probe.outcome !== 'failed') return nearest
+      return Math.min(nearest, probe.retryAtMs)
+    }, Number.POSITIVE_INFINITY)
+    if (!Number.isFinite(nextRetryAtMs)) return
+    // Browser/Node clamp delays above 2^31-1ms to 1ms. A long upstream
+    // Retry-After would otherwise spin: timer fires immediately, the cooldown
+    // is still in the future, and the effect schedules the same overflow again.
+    const delay = Math.min(Math.max(0, nextRetryAtMs - now) + 25, 0x7fffffff)
+    const timer = setTimeout(() => { setRetryClock(value => value + 1) }, delay)
+    return () => { clearTimeout(timer) }
+  }, [active.enabled, active.memberAccountIds, pool, retryClock])
   useEffect(() => {
     if (!mounted.current || pool === undefined || !active.enabled) return
     if (rowBusyAccountId !== undefined || busy !== undefined) return
@@ -1149,7 +1170,8 @@ export function AccountPool(props: AccountPoolProps): ReturnType<typeof h> | nul
       // an exhausted quota or a rejected credential is not cleared by waiting —
       // Credit recovery is confirmed by a balance read after check-in, top-up
       // or package refresh, rather than a paid model probe on a timer.
-      if (probe.outcome !== 'rate-limited' && probe.outcome !== 'model-busy') continue
+      if (probe.outcome !== 'rate-limited' && probe.outcome !== 'model-busy'
+        && probe.outcome !== 'unavailable' && probe.outcome !== 'failed') continue
       // A cooldown that still RUNS is not this state: the row already states its
       // countdown (「… 之后可再用」), and the number it states is the upstream's own
       // answer. Re-testing it now would spend a request to learn what the row is
@@ -1163,7 +1185,7 @@ export function AccountPool(props: AccountPoolProps): ReturnType<typeof h> | nul
       void runRowTest(account.accountId)
       return
     }
-  }, [active.enabled, active.memberAccountIds, busy, pool, rowBusyAccountId, runRowTest])
+  }, [active.enabled, active.memberAccountIds, busy, pool, retryClock, rowBusyAccountId, runRowTest])
 
   /**
    * Claim ONE benefit on ONE account, from its row (issue #79).
@@ -2463,19 +2485,18 @@ function renderAccountRow(input: {
         : null,
       account.credits === undefined
         ? h('span', null, '—')
-        // #352: the credits figure carries a hover-only lookup of the next
-        // one-off expiry (how much, when), however far out. This is a QUERY,
-        // not a warning — no second line on the row (5.20.22), just a title.
-        : h('b', {
-            ...account.nextExpiry === undefined
-              ? {}
-              : {
-                  title: t('row.nextExpiryHint', {
-                    amount: formatNumber(account.nextExpiry.amount),
-                    time: formatShortClock(account.nextExpiry.atMs),
-                  }),
-                },
-          }, formatNumber(account.credits)),
+        // #352: the credits figure still carries a hover-only lookup of the
+        // next one-off expiry (how much, when), however far out. It is now a
+        // button whose click opens the package breakdown; the title keeps the
+        // expiry lookup and adds the detail hint. This is a QUERY, not a
+        // warning — no second line on the row (5.20.22), just a title.
+        : h(CreditDetailButton, {
+            t,
+            accountName: name,
+            credit: account.credits,
+            packages: account.creditPackages,
+            ...account.nextExpiry === undefined ? {} : { nextExpiry: account.nextExpiry },
+          }),
       // The credits figure, and ONLY a warning worth acting on.
       //
       // A plain expiry date used to sit here too ("最近积分包 11/27 03:46 过期").
