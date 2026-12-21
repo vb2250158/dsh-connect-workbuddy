@@ -263,7 +263,7 @@ One class of state in the pool **does not go through a draft**: probe results, c
 
 ## Install
 
-> **Maintained host target.** Version `5.41.1-fork.1` supports DSH `0.3.0-rc.2`, `0.3.0-rc.3` and `0.3.0-rc.4`. Existing Alpha4 profiles use their current maintenance pin.
+> **Maintained host target.** Version `5.42.0-fork.2` supports DSH `0.3.0-rc.2`, `0.3.0-rc.3` and `0.3.0-rc.4`. Existing Alpha4 profiles use their current maintenance pin.
 
 > ⚠️ **For the CN 「channel verification」 400 (`code 11128`), make sure the plugin is ≥ 5.14.1.** From 5.13.1 the plugin rewrites the known fixed fingerprints **before the request is sent**, and 5.14.0 adds the Web-GUI paragraph's SECOND sentence (#167, the branch still reproducing on 5.13.1); 5.12.x and earlier only had the neutral-head + zero-width ladder, which measured **400 on every rung** for the same body (matrix in [#164](https://github.com/dingminhua/dsh-connect-workbuddy/issues/164)). Anyone left on an older build keeps hitting a 400 that is already fixed, and it looks like "fails every single time, restarting does nothing".
 >

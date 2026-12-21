@@ -876,15 +876,14 @@ describe('registerWorkBuddyStatusRoute', () => {
     ])
   })
 
-  it('allows host-side reads while keeping mutation routes authenticated', async () => {
+  it('keeps browser authentication on all status routes including usage, account credits and ledger', async () => {
     const captured = await mountRoutes()
-    const byPath = new Map(captured.map(route => [route.path, route.auth]))
-    expect(byPath.get(WORKBUDDY_USAGE_PATH)).toBe('anonymous')
-    expect(byPath.get(WORKBUDDY_ACCOUNT_CREDITS_PATH)).toBe('anonymous')
+    const expected = new Set([WORKBUDDY_USAGE_PATH, WORKBUDDY_ACCOUNT_CREDITS_PATH, WORKBUDDY_LEDGER_PATH])
     for (const route of captured) {
-      if (route.path === WORKBUDDY_USAGE_PATH || route.path === WORKBUDDY_ACCOUNT_CREDITS_PATH) continue
-      expect(route.auth, `write/mutation route must keep 'required': ${route.path}`).toBeUndefined()
+      expected.delete(route.path)
+      expect(route.auth ?? 'required', route.path).toBe('required')
     }
+    expect(expected.size).toBe(0)
   })
 
   /** Mount the status routes; return the accounts/refresh handler. */
