@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.43.1-fork.1 (2026-12-23)
+
+- 合入上游 5.43.1，保留状态接口的浏览器身份验证。
+- Merges upstream 5.43.1 and retains browser authentication for status routes.
+
+## 5.43.1 (2026-12-22)
+
+### Fixes
+
+- 桌面/导入凭据不再用于诊断 chat probe、TPS、签到、权益领取、成长兑换/点亮或 agentic search：这些入口只允许插件 OAuth，只读会话返回 `skipped` 或 409；批次同时校验目标 owner 与实际凭据 owner，自动签到 pending 过滤只读账号，避免 30 秒无操作重跑。普通 chat 与只读查询保持可用（#491、#492 / PR #493）。
+- 原生 Windows 版本化安装自动发现 Turing SDK：先校正真 Electron 本体再推导 SDK 路径；layout manifest 缺少 version/executable 时回退枚举 `versions/*`，要求已知本体文件名与同版本 `resources/app.asar`，不把 Electron/Chromium `version` 当应用版本。注册表候选同样校正，注入测试探针不读取真实文件（#489 / PR #494）。
+
 ## 5.43.0-fork.1 (2026-12-22)
 
 - 合入积分包明细、并发续期和限流修复。用量、账号积分、账本及其他状态接口继续使用宿主的浏览器身份验证。

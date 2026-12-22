@@ -180,6 +180,8 @@ WMI 服务（`Win32_Process.Create`）创建的进程与 Electron 宿主同为�
 
 ## 3. 已知的 Windows 专有故障（历史，均已修复）
 
+5.43.1 修复原生 Windows 版本化安装的 Turing SDK 自动发现（#489）。候选启动器与注册表路径先校正到应用本体。布局清单缺少应用版本或可执行文件时，枚举 versions/*，按已知应用文件名与同版本 resources/app.asar 选取本体。回归用例使用隔离的文件系统探针。
+
 | 版本 | 现象 | 根因 |
 | --- | --- | --- |
 | 2.0.6 | CI 在 `windows-latest` 上红 2 例 | 测试读取本机真实登录；`host-heartbeat` 测试在 Windows 上超时（PowerShell 冷启动慢） |
