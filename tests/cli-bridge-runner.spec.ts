@@ -797,13 +797,14 @@ describe('automatic session continuation', () => {
     cliSessionId: string,
     agentId = 'session-cont',
   ): Promise<Awaited<ReturnType<typeof runAsk>>> {
+    const previousSpawns = spawnedArgs().length
     const running = runAsk(args, { agent: { id: agentId } }, {
       options: { ...options, binary: entry, allowedDirs: [dir] },
       regions: [],
       log: () => {},
       gate: { tryEnter: () => ({ ok: true, release: () => {} }) } as never,
     })
-    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled())
+    await vi.waitFor(() => expect(spawnedArgs()).toHaveLength(previousSpawns + 1))
     initFrames(child)
     child.emitFrame({
       type: 'result',
