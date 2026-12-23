@@ -24,6 +24,8 @@ const packages = JSON.parse(execFileSync(process.execPath, [pnpm, 'list', '-r', 
 }))
 const cordis = packages.find(entry => entry.name === '@deepseek-ai/cordis')
 assert.equal(cordis?.version, environment.core.cordis, 'Unexpected Cordis version in the source Host')
+const schemastery = packages.find(entry => entry.name === '@deepseek-ai/schemastery')
+assert.equal(schemastery?.version, environment.core.schemastery, 'Unexpected Schemastery version in the source Host')
 // The pinned pnpm workspace hoists its YAML parser here after Core installation.
 const yaml = createRequire(path.join(core, 'node_modules/.pnpm/node_modules/yaml/package.json'))('.')
 const file = path.join(root, 'pnpm-workspace.yaml')

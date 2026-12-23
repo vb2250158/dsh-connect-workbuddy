@@ -72,7 +72,8 @@ function manifest(): {
 const UPPER_BOUND = '<0.4.0-0'
 const LOWER_BOUND = '>=0.1.7-rc.1'
 const TESTED_HOST = '0.4.0-alpha.1'
-const TESTED_CORDIS = '4.2.2-alpha.1'
+const TESTED_CORDIS = '4.2.2-alpha.3'
+const TESTED_SCHEMASTERY = '3.20.2-alpha.3'
 const DSH_RANGE = `${LOWER_BOUND} ${UPPER_BOUND} || >=0.3.0-rc.1 ${UPPER_BOUND} || ${TESTED_HOST}`
 
 /** 每个声明了 `dsh-*` peer 的包名与其范围。 */
@@ -305,20 +306,24 @@ describe('declared DSH host line', () => {
     expect(satisfiesRange('0.3.0', declared, { includePrerelease: true })).toBe(true)
   })
 
-  it('adds the tested Cordis prerelease to the existing Cordis peer range', () => {
+  it('accepts both verified Cordis prereleases without admitting neighboring prereleases', () => {
     const declared = manifest().peerDependencies?.['@deepseek-ai/cordis']
     if (declared === undefined) throw new Error('Cordis peer dependency must be declared')
     expect(satisfiesRange('4.2.0', declared)).toBe(true)
+    expect(satisfiesRange('4.2.2-alpha.1', declared)).toBe(true)
     expect(satisfiesRange(TESTED_CORDIS, declared)).toBe(true)
     expect(satisfiesRange('4.2.2-alpha.2', declared)).toBe(false)
+    expect(satisfiesRange('4.2.2-alpha.4', declared)).toBe(false)
   })
 
-  it('admits the Schemastery prerelease from the tested Host', () => {
+  it('accepts both verified Schemastery prereleases without admitting neighboring prereleases', () => {
     const declared = manifest().peerDependencies?.['@deepseek-ai/schemastery']
     if (declared === undefined) throw new Error('Schemastery peer dependency must be declared')
     expect(satisfiesRange('3.20.0', declared)).toBe(true)
     expect(satisfiesRange('3.20.2-alpha.1', declared)).toBe(true)
+    expect(satisfiesRange(TESTED_SCHEMASTERY, declared)).toBe(true)
     expect(satisfiesRange('3.20.2-alpha.2', declared)).toBe(false)
+    expect(satisfiesRange('3.20.2-alpha.4', declared)).toBe(false)
   })
 
   it('still refuses hosts older than the declared baseline', () => {
@@ -381,6 +386,7 @@ describe('engines.dsh declares the host line for markets that read it', () => {
     const { core: tested } = JSON.parse(readFileSync(new URL('../tested-environment.json', import.meta.url), 'utf8'))
     expect(tested.version).toBe(TESTED_HOST)
     expect(tested.cordis).toBe(TESTED_CORDIS)
+    expect(tested.schemastery).toBe(TESTED_SCHEMASTERY)
     for (const includePrerelease of [false, true]) {
       expect(satisfiesRange(tested.version, declared, { includePrerelease })).toBe(true)
       expect(satisfiesRange('0.3.0-rc.2', declared, { includePrerelease })).toBe(true)

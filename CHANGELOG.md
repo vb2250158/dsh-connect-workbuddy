@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.43.1-fork.3 (2026-12-23)
+
+- 新增 Cordis `4.2.2-alpha.3` 和 Schemastery `3.20.2-alpha.3` 的精确匹配，更新 DSH `0.4.0-alpha.1` 源码 Web 的受测提交。
+- Adds exact peer matches for Cordis `4.2.2-alpha.3` and Schemastery `3.20.2-alpha.3` and updates the tested DSH `0.4.0-alpha.1` source Web commit.
+
 ## 5.43.1-fork.2 (2026-12-23)
 
 - DSH `0.4.0-alpha.1` 与 Cordis `4.2.2-alpha.1` 可通过精确版本匹配加载 WorkBuddy。更新 Windows 源码 Web 的受测依赖。
