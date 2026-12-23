@@ -35,7 +35,7 @@
 
 本 fork 的受测宿主、Node 和 pnpm 版本见 [tested-environment.json](tested-environment.json)。在独立开发副本中设置 `DSH_HARNESS` 指向已安装并构建的该源码，再运行 `node scripts/prepare-tested-host.mjs` 和 `pnpm install --no-frozen-lockfile`，可让现有检查使用当前宿主依赖。采用状态由环境维护记录单独确认。社区其它环境的具体问题和 PR 按实际复现评审。
 
-上游 rc.3 开发依赖线的复核资料作为上游记录保留。本维护 fork 继续从声明的源码宿主准备依赖，后续宿主采用由环境 owner 验证后再更新受测环境。
+仓库锁文件固定公开发布的开发依赖。源码宿主验证通过上述脚本单独生成锁文件，使用受测宿主提供的 DSH SDK 和 Cordis。
 
 发送工具参数前会规范化上游拒绝的旧版 JSON Schema 写法。空与非空元组的显式 `additionalItems` 布尔值或 schema 会迁移至 `items`，保留调用方给出的尾部约束，并避免生成空 `prefixItems`。未指定尾部约束时保持开放。内部引用继续保留，11129 错误指引会说明工具定义的排查入口。
 
@@ -62,8 +62,8 @@ dsh plugin --profile desktop exec dsh-connect-workbuddy doctor   # 第一行确�
 
 ### 受支持的宿主范围
 
-此维护版支持 DSH `0.3.0-rc.2`、`0.3.0-rc.3` 和 `0.3.0-rc.4`。0.3.0 RC 使用 React 19，`SlotCore` 从浏览器 `/client` 入口加载。
-宿主通过 `engines.dsh` 核对精确版本。各个 `dsh-*` peer 为依赖解析保留历史范围，且上界为 `<0.4.0-0`。
+维护版 `5.43.1-fork.2` 声明 DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4` 和 `0.4.0-alpha.1`。当前源码 Web 受测组合为 DSH `0.4.0-alpha.1` 与 Cordis `4.2.2-alpha.1`。
+宿主通过 `engines.dsh` 核对精确版本。各个 `dsh-*` peer 保留历史区间的上界 `<0.4.0-0`，并单独接受 `0.4.0-alpha.1`。
 完整版本判定表与预发布说明见[安装 · 受支持的宿主范围](docs/README/07-安装.md)。
 
 ## 功能一览

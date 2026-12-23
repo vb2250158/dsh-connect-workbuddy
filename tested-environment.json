@@ -7,9 +7,10 @@
   "pnpm": "11.28.5",
   "core": {
     "repository": "deepseek-ai/deepseek-harness",
-    "commit": "9e7a0955611d0ce6ad198b8b750cbb90ee1d120b",
-    "version": "0.3.0-rc.4"
+    "commit": "c6539ebc8944965a06ebcc78df817f79feaea9fb",
+    "version": "0.4.0-alpha.1",
+    "cordis": "4.2.2-alpha.1"
   },
   "installation": "Fixed Git commit with prepare. Source Web smoke links the built candidate using the declared host.",
-  "adoption": "Candidate CI target. SDK regression and build use the locked dependencies. Source Web and formal adoption are recorded separately."
+  "adoption": "Candidate CI target. SDK regressions and build resolve dependencies from the declared source Host. Source Web and formal adoption are recorded separately."
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.43.1-fork.2 (2026-12-23)
+
+- DSH `0.4.0-alpha.1` 与 Cordis `4.2.2-alpha.1` 可通过精确版本匹配加载 WorkBuddy。更新 Windows 源码 Web 的受测依赖。
+- Admits WorkBuddy on DSH `0.4.0-alpha.1` with Cordis `4.2.2-alpha.1` through exact version matches. Updates the Windows source Web test dependencies.
+
 ## 5.43.1-fork.1 (2026-12-23)
 
 - 合入上游 5.43.1，保留状态接口的浏览器身份验证。

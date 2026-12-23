@@ -22,6 +22,8 @@ const packages = JSON.parse(execFileSync(process.execPath, [pnpm, 'list', '-r', 
   maxBuffer: 4 * 1024 * 1024,
   windowsHide: true,
 }))
+const cordis = packages.find(entry => entry.name === '@deepseek-ai/cordis')
+assert.equal(cordis?.version, environment.core.cordis, 'Unexpected Cordis version in the source Host')
 // The pinned pnpm workspace hoists its YAML parser here after Core installation.
 const yaml = createRequire(path.join(core, 'node_modules/.pnpm/node_modules/yaml/package.json'))('.')
 const file = path.join(root, 'pnpm-workspace.yaml')
@@ -32,11 +34,12 @@ for (const entry of packages) {
     workspace.overrides[entry.name] = 'link:' + entry.path.replaceAll('\\', '/')
   }
 }
-// The provider and tests read the exact pi-ai already selected by this Host.
+// Install the pi-ai version selected by this Host with the plugin's own dependencies.
 const llm = packages.find(entry => entry.name === '@deepseek-ai/dsh-llm-pi-ai')
 assert(llm, 'The source Host must contain dsh-llm-pi-ai')
 const piRoot = fs.realpathSync(path.join(llm.path, 'node_modules/@earendil-works/pi-ai'))
-assert.equal(JSON.parse(fs.readFileSync(path.join(piRoot, 'package.json'), 'utf8')).name, '@earendil-works/pi-ai')
-workspace.overrides['@earendil-works/pi-ai'] = 'link:' + piRoot.replaceAll('\\', '/')
+const pi = JSON.parse(fs.readFileSync(path.join(piRoot, 'package.json'), 'utf8'))
+assert.equal(pi.name, '@earendil-works/pi-ai')
+workspace.overrides[pi.name] = pi.version
 fs.writeFileSync(file, yaml.stringify(workspace))
 console.log('Prepared current source Host dependencies for this isolated checkout')

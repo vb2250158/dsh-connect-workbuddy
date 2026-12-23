@@ -50,7 +50,7 @@ const CLIENT_UI_PEERS: readonly string[] = [
 ]
 
 /** The host line every `dsh-*` peer and devDependency is pinned to. */
-const HOST_RANGE = '>=0.1.7-rc.1 <0.4.0-0 || >=0.3.0-rc.1 <0.4.0-0'
+const HOST_RANGE = '>=0.1.7-rc.1 <0.4.0-0 || >=0.3.0-rc.1 <0.4.0-0 || 0.4.0-alpha.1'
 
 interface Manifest {
   version?: string
