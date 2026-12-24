@@ -46,9 +46,11 @@ interface AutoCheckinDocument {
 function isState(value: unknown): value is AutoCheckinState {
   if (typeof value !== 'object' || value === null) return false
   const candidate = value as Record<string, unknown>
+  const unsupported = candidate['unsupportedAccountIds']
   return typeof candidate['day'] === 'string'
     && Array.isArray(candidate['doneAccountIds'])
     && candidate['doneAccountIds'].every(id => typeof id === 'string')
+    && (unsupported === undefined || Array.isArray(unsupported) && unsupported.every(id => typeof id === 'string'))
     && typeof candidate['failures'] === 'number'
     && Number.isFinite(candidate['failures'])
     && (candidate['lastAttemptAtMs'] === undefined || typeof candidate['lastAttemptAtMs'] === 'number')

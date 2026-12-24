@@ -90,11 +90,11 @@ pnpm run test tests/dsh-line.spec.ts tests/issue283-optional-client-ui-peers.spe
 - [ ] 宿主共享包（至少 `@deepseek-ai/schemastery`）不得出现在 `dependencies` / `optionalDependencies`；只保留 peer + devDependency，避免 profile 副本遮蔽宿主（#447）
 - [ ] 两条 README 的「受支持的宿主范围」表与 `package.json` 三者一致
 - [ ] 若本次放宽了上界，已在 `CHANGELOG.md` 说明**依据**（哪些包、如何复核），而不是只写「支持新版本」
-- [ ] **pi-ai 与宿主同批升级**：`dsh-llm-pi-ai` 的 `@earendil-works/pi-ai` 依赖是精确下限（RC.2 npm SDK 为 `^1.9.0`，官方源码 master 为 `^1.10.0`），把 pi-ai 单独留在旧代会因 `providers/all` 缺导出而**启动失败**，不是类型问题
+- [ ] **pi-ai 与宿主同批升级**：`dsh-llm-pi-ai@0.4.0-alpha.1` 依赖 `@earendil-works/pi-ai ^1.11.0`。公开开发锁和受测源码宿主均使用 `1.11.0`，以保证 `providers/all` 的运行时导出。
 - [ ] **overrides 里每一条都真的能解析**：`pnpm why <pkg>` 无输出、且 lockfile 里也没有它，说明这条 override
       指向的版本**从未被任何包依赖**（`dsh-invariants` 就这样挂了一年多，而它锁的版本在 npm 上根本不存在）。
       逐条查：有依赖的必须能解析，没依赖的直接删，别让它继续在清单里声称一份不存在的依赖
-- [ ] CI 的 pi-ai 矩阵至少覆盖**两种「异模型思考」处置方式**（≤1.2 摊平成正文、≥1.3 直接丢弃），否则其中一半行为的回归无人看守
+- [ ] 维护版 CI 使用 `tested-environment.json` 声明的源码宿主，运行该宿主对应的异模型思考处置断言。
 
 ### 2.7 隐私核对（**不得跳过**，规则见 [`docs/PRIVACY.md`](docs/PRIVACY.md)）
 

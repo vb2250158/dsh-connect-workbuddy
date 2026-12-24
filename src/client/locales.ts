@@ -311,6 +311,7 @@ export const en = {
   // #379: a saved catalog can retain a retired id; 11102 is the upstream saying
   // the model is no longer served, for every account alike.
   'row.probeModelNotFound': '✗ Model no longer served upstream (11102) — pick a live test model; this account is fine',
+  'row.probeModelTier': 'This account plan does not include the model (not an API-key failure)',
   'row.probeUnavailable': '✗ The upstream could not be reached — no usable answer came back',
   'row.probeSkipped': 'Skipped: desktop/import credentials are read-only; use the WorkBuddy app or plugin OAuth',
   'row.probeFailed': '✗ Test failed',
@@ -591,7 +592,9 @@ export const en = {
   'row.poolLogCheckinStart': 'Checking in {count} account(s), one at a time',
   'row.poolLogCheckinClaimed': '{accountName}: checked in (+{credit})',
   'row.poolLogCheckinAlready': '{accountName}: already checked in today — skipped',
-  'row.poolLogCheckinSkipped': '{accountName}: enterprise account, no daily check-in',
+  'row.poolLogCheckinSkipped': '{accountName}: check-in skipped',
+  'row.poolLogCheckinUnsupported': '{accountName}: daily check-in is unavailable for this account',
+  'row.poolLogSkippedReadOnly': '{accountName}: read-only sign-in. Use the WorkBuddy app or sign in through the plugin.',
   'row.poolLogCheckinFailed': '{accountName}: check-in failed — {message}',
   'row.poolLogCheckinDone': 'Check-in finished',
   'row.poolLogBatchFailed': 'Batch failed — nothing ran: {message}',
@@ -1251,6 +1254,7 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   'row.probeNotFound': '✗ 上游不认识这个模型',
   // #379：目录快照可能留着已下线的 id；11102 是上游说该模型不再接入，对所有账号一样。
   'row.probeModelNotFound': '✗ 该模型上游已下线（11102）——请换一个在用的测试模型，账号本身没问题',
+  'row.probeModelTier': '账号套餐不含该模型（不是 API 密钥失效）',
   'row.probeUnavailable': '✗ 连不上上游——上游没有给出可用答复',
   'row.probeSkipped': '已跳过：桌面/导入凭据只读，请在 WorkBuddy 客户端操作或改用插件 OAuth',
   'row.probeFailed': '✗ 测试失败',
@@ -1509,7 +1513,9 @@ export const zh: Record<WorkBuddySettingsKey, string> = {
   'row.poolLogCheckinStart': '开始签到 {count} 个账号（逐个执行）',
   'row.poolLogCheckinClaimed': '{accountName}：签到成功 +{credit}',
   'row.poolLogCheckinAlready': '{accountName}：今日已签到，跳过',
-  'row.poolLogCheckinSkipped': '{accountName}：企业账号无每日签到',
+  'row.poolLogCheckinSkipped': '{accountName}：已跳过签到',
+  'row.poolLogCheckinUnsupported': '{accountName}：该账号不支持每日签到',
+  'row.poolLogSkippedReadOnly': '{accountName}：登录凭据只读。请在 WorkBuddy 客户端操作，或通过插件登录。',
   'row.poolLogCheckinFailed': '{accountName}：签到失败 —— {message}',
   'row.poolLogCheckinDone': '签到完成',
   'row.poolLogBatchFailed': '批量操作失败 —— 没有执行：{message}',

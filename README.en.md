@@ -14,7 +14,7 @@ This update integrates upstream 5.24.17. Account import stays available while ac
 
 The maintained Windows x64 source Web target is declared in [tested-environment.json](tested-environment.json). In an isolated development checkout, set `DSH_HARNESS` to that installed and built Core, run `node scripts/prepare-tested-host.mjs`, then `pnpm install --no-frozen-lockfile` before the existing checks. Environment maintenance records formal adoption separately. Reports and pull requests for other environments are reviewed from concrete reproductions.
 
-The upstream rc.3 development-line review remains an upstream record. This fork continues to prepare dependencies from its declared source Host; a future Host adoption is verified by the environment owner before the tested environment is updated.
+The [upstream alpha.1 review](docs/DSH-0.4.0-ALPHA1-FOLLOWUP.md) documents its npm host checks. This fork prepares its checks from the declared source Host.
 
 Outgoing tool parameters normalize legacy JSON Schema forms refused by upstream. For empty and nonempty tuples, an explicit `additionalItems` boolean or schema moves to `items`, preserving the caller's tail constraint without emitting an empty `prefixItems`. An unspecified tail remains open. Internal references remain intact, and error 11129 guidance identifies the tool-definition diagnosis entry.
 
@@ -263,7 +263,7 @@ One class of state in the pool **does not go through a draft**: probe results, c
 
 ## Install
 
-> **Maintained host target.** Version `5.43.1-fork.3` declares DSH `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4` and `0.4.0-alpha.1`. The current source Web test target pairs DSH `0.4.0-alpha.1` with Cordis `4.2.2-alpha.3` and Schemastery `3.20.2-alpha.3`.
+> **Maintained host target.** Version `5.43.2-fork.1` declares DSH `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4` and `0.4.0-alpha.1`. The Windows source Web test target pairs DSH `0.4.0-alpha.1` with Cordis `4.2.2-alpha.3`, Schemastery `3.20.2-alpha.3` and pi-ai `1.11.0`.
 
 > ⚠️ **For the CN 「channel verification」 400 (`code 11128`), make sure the plugin is ≥ 5.14.1.** From 5.13.1 the plugin rewrites the known fixed fingerprints **before the request is sent**, and 5.14.0 adds the Web-GUI paragraph's SECOND sentence (#167, the branch still reproducing on 5.13.1); 5.12.x and earlier only had the neutral-head + zero-width ladder, which measured **400 on every rung** for the same body (matrix in [#164](https://github.com/dingminhua/dsh-connect-workbuddy/issues/164)). Anyone left on an older build keeps hitting a 400 that is already fixed, and it looks like "fails every single time, restarting does nothing".
 >

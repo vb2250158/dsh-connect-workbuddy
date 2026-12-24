@@ -21,7 +21,8 @@ import { WORKBUDDY_POOL_PATH, WORKBUDDY_USAGE_PATH } from '../src/status-paths.t
 import { WorkBuddyUpstreamClient } from '../src/upstream.ts'
 import { readPoolProbes, writePoolProbes } from '../src/account-pool-store.ts'
 import { exclusionOf } from '../src/account-pool.ts'
-import { readAutoCheckinState } from '../src/auto-checkin-store.ts'
+import { autoCheckinStorePath, readAutoCheckinState } from '../src/auto-checkin-store.ts'
+import { readGrowthState } from '../src/growth-state-store.ts'
 import * as Shim from '../src/shim.ts'
 
 /** Mounted context; disposed after each test. */
@@ -682,6 +683,36 @@ describe('the mounted plugin: defects found by driving the real code (now fixed)
     const body = runner.slice(0, runner.indexOf('\n  }'))
     expect(body).toContain('quotaRefreshAtMs')
     expect(body).toContain('quotaRefreshOf(')
+  })
+
+  it('shows a skipped row for manual growth batches under read-only credentials (#501)', async () => {
+    const authFile = await writeAuthFixture(root)
+    const accountId = await discoverAccountId(authFile)
+    await mount({
+      authFile,
+      regions: { cn: { enabled: true, pool: { enabled: true, memberAccountIds: [accountId] } } },
+    })
+    const { status, body } = await call(WORKBUDDY_POOL_PATH, {
+      method: 'POST',
+      url: `${WORKBUDDY_POOL_PATH}?region=cn&action=growth-redeem`,
+    })
+    expect(status).toBe(200)
+    expect(body['rows']).toEqual([expect.objectContaining({
+      accountId,
+      status: 'skipped',
+      message: expect.stringContaining('read-only'),
+      reason: 'read-only',
+    })])
+    expect(await readGrowthState('growth-redeem', 'cn')).toMatchObject({ doneAccountIds: [], scopeSize: 0 })
+  })
+
+  it('loads previous auto check-in state and rejects an invalid unsupported-account list', async () => {
+    const previous = { day: '2026-01-02', doneAccountIds: ['account-a'], scopeSize: 1, failures: 0 }
+    const path = autoCheckinStorePath('cn')
+    await writeFile(path, JSON.stringify({ version: 1, regions: { cn: previous } }))
+    expect(await readAutoCheckinState('cn')).toEqual(previous)
+    await writeFile(path, JSON.stringify({ version: 1, regions: { cn: { ...previous, unsupportedAccountIds: {} } } }))
+    expect(await readAutoCheckinState('cn')).toBeUndefined()
   })
 
   it('skips single-model chat and speed probes for desktop credentials without any upstream request', async () => {

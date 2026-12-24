@@ -43,6 +43,7 @@ import {
   isConversationIdGateBody,
   isContextTooLongBody,
   isBodyOversizeRefusal,
+  isLocalBodyOversizeRefusal,
   BODY_OVERSIZE_MARKER,
   isToolSchemaRejectBody,
   toolSchemaRejectAdvice,
@@ -335,6 +336,7 @@ const KIND_STATUS: Readonly<Record<UpstreamErrorKind, number>> = {
   // distinction lives in `code`/`type`, not in a relabelled status. See
   // KIND_HOST_CODE for why the host must not read this as an account limit.
   model_busy: 429,
+  model_tier: 400,
   session_dead: 401,
   policy_reject: 403,
   account_restricted: 403,
@@ -1304,6 +1306,8 @@ function failoverReasonText(failure: WorkBuddyChatResult): string {
       // text feeds only ever appears when the plugin DID switch accounts — which
       // it no longer does for this kind.
       return '该模型当前繁忙（不是账号问题）'
+    case 'model_tier':
+      return '账号套餐不含该模型（不是 API 密钥无效）'
     case 'session_dead':
       return '登录已失效'
     case 'policy_reject':
@@ -1933,7 +1937,7 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
     // `model_not_found` joins them for the same reason as `model_busy`: every
     // account asks for the SAME retired model id and gets the same 11102, so
     // rotating only spends one real request per account to learn nothing (#379).
-    return kind !== 'client' && kind !== 'model_busy' && kind !== 'channel_reject'
+    return kind !== 'client' && kind !== 'model_busy' && kind !== 'model_tier' && kind !== 'channel_reject'
       && kind !== 'model_queue' && kind !== 'gateway_auth' && kind !== 'model_not_found'
   }
 
@@ -2387,11 +2391,15 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
         : rawShortfall
       const why = shortfall === undefined ? '' : `：${shortfall.message}`
       const transientPoolFailure = shortfall?.transient === true && result.kind === 'hard_credit'
+      const localOversize = isLocalBodyOversizeRefusal(result.message)
+      const bodyOversize = isBodyOversizeRefusal(result.message)
       const responseKind = transientPoolFailure ? 'server' : result.kind
       const responseStatus = transientPoolFailure ? 502 : KIND_STATUS[result.kind]
       const failureHeadline = transientPoolFailure
         ? `池内账号暂时不可用，请稍后重试（最后尝试账号返回 ${hostErrorCode(result.kind) ?? result.kind}）`
-        : failoverReasonText(result)
+        : localOversize
+          ? '本地网关在发往 WorkBuddy 前按字节上限拒绝（不是 WorkBuddy 上游错误）'
+          : failoverReasonText(result)
       // Emit what the reply is about to say BEFORE the branches, so the model
       // card can show "this model was refused on `off`" even when the caller
       // (compaction, for one) swallows the reply text (issue #83).
@@ -2704,13 +2712,15 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
       // The upstream's own sentence is still the receipt right after it (see
       // `receipt` above), so nothing is rewritten or disguised: the marker is an
       // ADDITIONAL clause, and the real cause stays readable.
-      const bodyOversize = isBodyOversizeRefusal(result.message)
       const overflow = isContextTooLongBody(result.message)
         ? `${CONTEXT_OVERFLOW_MARKER}。`
         : bodyOversize
           ? `${BODY_OVERSIZE_MARKER}。`
           : ''
-      const body = `${overflow}${advice === '' ? receipt : `${receipt.replace(/[。.]$/u, '')}。${advice}`}`
+      const oversizeAdvice = localOversize
+        ? '。请求未到达 WorkBuddy；可把 `imageRequestBudgetMiB` 设为 5 后重试，或新开会话继续'
+        : ''
+      const body = `${overflow}${advice === '' ? receipt : `${receipt.replace(/[。.]$/u, '')}。${advice}`}${oversizeAdvice}`
       // ISSUE #316: which credential this request used. Only for kinds where the
       // question "was it this file or another copy of the same account" is live —
       // a `gateway_auth` edge refusal, and a credential rejection. Adding it to

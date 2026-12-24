@@ -169,6 +169,21 @@ describe('save keeps the draft unless the write AND the re-read both verify (A-8
 })
 
 describe('a batch refreshes the card exactly once, only on success (M-4)', () => {
+  it.each([
+    ['row.poolCheckinAll', 'read-only', 'row.poolLogSkippedReadOnly'],
+    ['row.poolCheckinAll', 'unsupported', 'row.poolLogCheckinUnsupported'],
+    ['row.poolGrowthRedeemRun', 'read-only', 'row.poolLogSkippedReadOnly'],
+  ])('shows the localized skip reason for each account after %s (%s)', async (button, reason, message) => {
+    stubFetch(() => ({
+      body: { rows: [{ accountId: GENUINE_ID, accountName: 'Account A', status: 'skipped', reason, message: 'raw host reason' }] },
+    }))
+    const m = await mount(AccountPool, baseProps())
+    await m.click(m.button(button))
+    expect(m.text()).toContain(`${message}|accountName=Account A`)
+    expect(m.text()).not.toContain('raw host reason')
+    await m.unmount()
+  })
+
   it('fires onRefresh once after a successful check-in (M18, M39)', async () => {
     const onRefresh = vi.fn()
     const posts = stubFetch(() => ({
@@ -2523,7 +2538,7 @@ describe('the pending check-in hint sits before the credits figure', () => {
     await m.unmount()
   })
 
-  it('keeps the unknown and enterprise labels in the check-in cell, not in credits', async () => {
+  it('does not infer check-in capability from an enterprise hint (#504)', async () => {
     stubFetch(() => ({ body: {} }))
     const unknown = await mountUnchecked({ checkedInToday: undefined })
     const unknownCell = unknown.container.querySelector('.dsm-workbuddy-pool-checkin')
@@ -2531,10 +2546,15 @@ describe('the pending check-in hint sits before the credits figure', () => {
     expect(unknown.container.querySelector('.dsm-workbuddy-pool-credits .dsm-workbuddy-pool-not-checked')).toBeNull()
     await unknown.unmount()
 
-    const enterprise = await mountUnchecked({ enterprise: true })
+    const enterpriseUnknown = await mountUnchecked({ enterprise: true, checkedInToday: undefined })
+    const entUnknownCell = enterpriseUnknown.container.querySelector('.dsm-workbuddy-pool-checkin')
+    expect(entUnknownCell?.textContent).toBe('row.poolCheckinUnknown')
+    await enterpriseUnknown.unmount()
+
+    const enterprise = await mountUnchecked({ enterprise: true, checkedInToday: false })
     const entCell = enterprise.container.querySelector('.dsm-workbuddy-pool-checkin')
-    expect(entCell?.textContent).toBe('row.poolCheckinEnterprise')
-    expect(enterprise.container.querySelector('.dsm-workbuddy-pool-credits .dsm-workbuddy-pool-not-checked')).toBeNull()
+    expect(entCell?.textContent).toBe('')
+    expect(enterprise.container.querySelector('.dsm-workbuddy-pool-credits .dsm-workbuddy-pool-not-checked')).not.toBeNull()
     await enterprise.unmount()
   })
 

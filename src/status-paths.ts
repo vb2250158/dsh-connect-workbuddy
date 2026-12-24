@@ -2218,6 +2218,7 @@ export type WorkBuddyWebProbeOutcome =
    * wait about a minute, or switch to a less busy model.
    */
   | 'model-busy'
+  | 'model-tier'
   | 'out-of-credit'
   | 'credential-rejected'
   | 'policy-rejected'
@@ -2755,14 +2756,14 @@ export interface WorkBuddyWebPoolCheckinRow {
   accountId: string
   accountName: string
   /**
-   * `'skipped'` means the account has no consumer check-in to claim — an
-   * enterprise member (issue #124). It is NOT a failure: nothing is wrong with
-   * the account, the action simply does not exist for it.
+   * `'skipped'` means no claim was attempted: the credential is read-only or
+   * upstream reports the activity unsupported. It is NOT a failure.
    */
   status: 'claimed' | 'already' | 'failed' | 'skipped'
   credit?: number
   streakDays?: number
   message?: string
+  reason?: 'read-only' | 'unsupported'
 }
 
 /** One account's test row, as the card renders it. */
