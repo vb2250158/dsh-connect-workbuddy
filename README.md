@@ -62,7 +62,7 @@ dsh plugin --profile desktop exec dsh-connect-workbuddy doctor   # 第一行确�
 
 ### 受支持的宿主范围
 
-维护版 `5.43.2-fork.1` 声明 DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4` 和 `0.4.0-alpha.1`。当前 Windows 源码 Web 受测组合为 DSH `0.4.0-alpha.1`、Cordis `4.2.2-alpha.3`、Schemastery `3.20.2-alpha.3` 和 pi-ai `1.11.0`。
+维护版 `5.43.3-fork.1` 声明 DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4` 和 `0.4.0-alpha.1`。当前 Windows 源码 Web 受测组合为 DSH `0.4.0-alpha.1`、Cordis `4.2.2-alpha.3`、Schemastery `3.20.2-alpha.3` 和 pi-ai `1.11.0`。
 宿主通过 `engines.dsh` 核对精确版本。各个 `dsh-*` peer 保留历史区间的上界 `<0.4.0-0`，并单独接受 `0.4.0-alpha.1`。
 完整版本判定表与预发布说明见[安装 · 受支持的宿主范围](docs/README/07-安装.md)。
 
@@ -81,6 +81,11 @@ dsh plugin --profile desktop exec dsh-connect-workbuddy doctor   # 第一行确�
 | 命令行诊断 | `status` / `doctor` / `logout`，无需浏览器确认状态 | [命令行](docs/README/11-命令行.md) |
 
 更多能力（模型可用性测试、排队位次、福利领取、扫码登录、凭据导入导出、渠道校验兜底等）见[功能特性全文](docs/README/02-功能特性.md)。
+
+**国内账号池的限流保护**：在账号池里调整后点「保存」。两个开关只在国内版显示，不影响国际版或手动选号。
+
+- **限流时暂停换号**（`regions.cn.pool.cascadeGuard`，默认开启）：对话首次明确返回 `6004` 时，全池暂停使用该模型 5 分钟，不立即换到下一个账号。30 分钟内每多一个不同账号触发，暂停时间依次升至 10、20、40、60 分钟。受限账号的重试时间以服务端给出的重置时间为下限，池子恢复不代表该账号已解限。
+- **自动等待冷却结束再重试**（`regions.cn.pool.autoWaitForReset`，默认关闭）：需同时开启账号池和上述保护。每步最多等待一次，最长 5 小时，可随时取消。
 
 **图标样式**：在设置页「能力」tab 最下方选择，默认是本插件图标，另一个皮肤跟随主题文字颜色；选择立即应用到侧边栏、页头和面板，保存在当前浏览器（其他浏览器需单独设置）。
 

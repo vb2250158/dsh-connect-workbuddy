@@ -632,6 +632,7 @@ function probeResultView(
     case 'model-tier': return { text: t('row.probeModelTier'), tone: 'warn' }
     case 'not-found': return { text: t('row.probeNotFound'), tone: 'bad' }
     case 'unavailable': return { text: t('row.probeUnavailable'), tone: 'bad' }
+    case 'pool-cooldown': return { text: t('row.probePoolCooldown'), tone: 'warn' }
     case 'skipped': return { text: t('row.probeSkipped'), tone: 'warn' }
     default:
       return {

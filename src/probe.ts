@@ -212,6 +212,8 @@ export type WorkBuddyProbeOutcome =
   | 'unavailable'
   | 'not-found'
   | 'failed'
+  /** Local admission was paused by the domestic pool cooldown. */
+  | 'pool-cooldown'
   /** The plugin deliberately did not probe a read-only desktop/import session. */
   | 'skipped'
 

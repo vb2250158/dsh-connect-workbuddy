@@ -456,6 +456,7 @@ export function exclusionOf(
       // The model is not in this account's plan; another account may include it,
       // but this is not a health failure or a cooldown (#503).
       return undefined
+    case 'pool-cooldown':
     case 'skipped':
       // No request was made; this says nothing about the account's health.
       return undefined

@@ -1,5 +1,28 @@
 # Changelog
 
+## 5.43.3-fork.1 (2026-12-25)
+
+- 合入 5.43.3 国内账号池限流保护与可取消等待，保留 Windows 源码 Web 宿主适配、浏览器鉴权和账号池布局。
+- Merges the 5.43.3 domestic-pool cooldown and cancellable wait. Keeps the Windows source Web host support, browser authentication and account-pool layout.
+- 模型和批量测试分别显示账号池冷却与只读登录的原因。尚未发出的测试保留原有账号结果。
+- Model and batch tests show distinct messages for a pool cooldown and a read-only sign-in. A skipped test leaves the previous account result in place.
+
+## 5.43.3 (2026-12-25)
+
+### Features
+
+- 国内版账号池新增 6004 连锁限流保护（`regions.cn.pool.cascadeGuard`，默认开启）：对话首次明确返回 6004 时按模型暂停换号 5 分钟，30 分钟内每多一个不同账号触发依次升至 10/20/40/60 分钟；受限账号的重试时间以服务端重置时间为下限，池子恢复不代表该账号已解限。冷却状态按匿名键独立文件存放、文件锁与原子写，跨会话共享；存储故障时退回进程内保护。只对国内版开启账号池时生效，普通 429、14003、排队与 HTML 401 不触发；两个开关仅在国内版显示，保留旧版卡片保存时缺省的字段（#506 / PR #507）。
+- 可选「自动等待冷却结束再重试」（`regions.cn.pool.autoWaitForReset`，默认关闭）：需同时开启账号池与上述保护；通过 429、`Retry-After` 和禁止立即重试的响应头传递状态，每步至多等待一次、最长 5 小时，停止、模型变化或配置关闭可取消（#506 / PR #507）。
+
+### Fixes
+
+- 复核补丁：混合次级硬排除（积分下限、凭据过期）不再吞掉显式冷却截止时间，同模型 confirmed 6004 也不再要求无次级排除；半开租约改为绑定请求生命周期的心跳续期，覆盖慢 prefill 超过租约的并发半开，取消或结束即停且不续别人的租约（PR #507 复核）。
+- 兼容 DSH 0.4 的 `agent/request-finish`：等待逻辑与旧的 `agent/request-error` 共用，改用 `{ prepend: true }` 对象形式以适配新旧 Cordis；取消不重放、非目标请求继续透传（PR #507）。
+
+### Notes
+
+- 已完成的改动先按本版发布；#477 的桌面凭据普通 chat 触发官方端会话吊销尚未修复，本版未改动该路径，仍需按 #477 的临时规避（插件独立 OAuth、避免与桌面端共用同一账号）与后续取证继续跟进。
+
 ## 5.43.2-fork.1 (2026-12-25)
 
 - 合入上游 5.43.2。批量操作按账号说明只读和活动不可用的跳过原因，成长进度只计可执行的账号。
