@@ -744,6 +744,65 @@ describe('the mounted plugin: defects found by driving the real code (now fixed)
     expect(body).toContain('quotaRefreshOf(')
   })
 
+  describe('travel account ownership and concurrent actions', () => {
+    let previousDshHome: string | undefined
+    beforeEach(async () => {
+      previousDshHome = process.env['DSH_HOME']
+      process.env['DSH_HOME'] = await mkdtemp(join(tmpdir(), 'wb-trip-ownership-'))
+    })
+    afterEach(async () => {
+      await context?.fiber.dispose()
+      context = undefined
+      if (previousDshHome === undefined) delete process.env['DSH_HOME']
+      else process.env['DSH_HOME'] = previousDshHome
+    })
+
+    it('does not start or claim a trip from a desktop sign-in', async () => {
+      const authFile = await writeAuthFixture(root)
+      const accountId = await discoverAccountId(authFile)
+      const read = vi.spyOn(WorkBuddyUpstreamClient.prototype, 'fetchTravelStatus').mockResolvedValue(undefined)
+      try {
+        await mount({ authFile, regions: { cn: { enabled: true, pool: { memberAccountIds: [accountId] } } } })
+        const { status, body } = await call(WORKBUDDY_POOL_PATH, {
+          method: 'POST', url: WORKBUDDY_POOL_PATH + '?region=cn&action=travel',
+        })
+        expect(status).toBe(200)
+        expect(body['rows']).toMatchObject([{ accountId, status: 'skipped', reason: 'read-only' }])
+        expect(read).not.toHaveBeenCalled()
+      } finally {
+        read.mockRestore()
+      }
+    })
+
+    it('skips a manual trip while the same pool is advancing and releases the guard afterwards', async () => {
+      const authFile = await writeAuthFixture(root)
+      const accountId = await discoverAccountId(authFile)
+      await promoteFirstFixtureToPlugin(accountId)
+      const gate = Promise.withResolvers<void>()
+      const read = vi.spyOn(WorkBuddyUpstreamClient.prototype, 'fetchTravelStatus')
+        .mockResolvedValue({ state: 'traveling', rewardCredit: 0 })
+        .mockImplementationOnce(async () => {
+          await gate.promise
+          return { state: 'traveling', rewardCredit: 0 }
+        })
+      const run = () => call(WORKBUDDY_POOL_PATH, { method: 'POST', url: WORKBUDDY_POOL_PATH + '?region=cn&action=travel' })
+      try {
+        await mount({ authFile, regions: { cn: { enabled: true, pool: { memberAccountIds: [accountId], growthTravel: true } } } })
+        await waitFor(async () => read.mock.calls.length > 0, 'scheduled travel status')
+        const overlap = await run()
+        expect(overlap.body['rows']).toMatchObject([{ accountId, status: 'skipped', reason: 'in-progress' }])
+        expect(read).toHaveBeenCalledTimes(1)
+        gate.resolve()
+        await new Promise<void>(resolve => setImmediate(resolve))
+        expect((await run()).body['rows']).toMatchObject([{ accountId, status: 'traveling' }])
+        expect(read).toHaveBeenCalledTimes(2)
+      } finally {
+        gate.resolve()
+        read.mockRestore()
+      }
+    })
+  })
+
   it('shows a skipped row for manual growth batches under read-only credentials (#501)', async () => {
     const authFile = await writeAuthFixture(root)
     const accountId = await discoverAccountId(authFile)
@@ -1402,10 +1461,16 @@ describe('the automatic check-in: the poll finds an unchecked account and claims
       // The status read came FIRST — the claim is not blind. That ordering is the
       // idempotency guarantee: a blind claim would be a second write path.
       expect(statusReads).toBeGreaterThan(0)
-      // And the card is told the day is done, so the work is observable.
-      const { body } = await call(WORKBUDDY_USAGE_PATH, { url: `${WORKBUDDY_USAGE_PATH}?region=cn` })
-      const pool = body['pool'] as { autoCheckinToday?: { done: number, total: number, pending: number } } | undefined
-      expect(pool?.autoCheckinToday).toMatchObject({ done: 1, total: 1, pending: 0 })
+      // The mock counts the request before the tick refreshes balances and folds
+      // the result. Wait for the card to report a scope, not just a sent request.
+      let today: { done: number, total: number, pending: number } | undefined
+      await waitFor(async () => {
+        const { body } = await call(WORKBUDDY_USAGE_PATH, { url: `${WORKBUDDY_USAGE_PATH}?region=cn` })
+        const pool = body['pool'] as { autoCheckinToday?: typeof today } | undefined
+        today = pool?.autoCheckinToday
+        return today !== undefined && today.total > 0
+      }, 'the automatic check-in result to reach the card')
+      expect(today).toMatchObject({ done: 1, total: 1, pending: 0 })
     } finally {
       globalThis.fetch = realFetch
     }
