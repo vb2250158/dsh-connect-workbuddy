@@ -168,6 +168,17 @@ describe('the card splits into three sections', () => {
     await m.unmount()
   })
 
+  it('allows all six section tabs to wrap inside the settings column', async () => {
+    const m = await mountCard()
+    try {
+      const tablist = tab(m, 'accounts').closest('[role="tablist"]')!
+      expect(tablist.querySelectorAll('[role="tab"]')).toHaveLength(6)
+      expect(window.getComputedStyle(tablist).flexWrap).toBe('wrap')
+    } finally {
+      await m.unmount()
+    }
+  })
+
   it('renders no section tabs while signed out, and hides nothing', async () => {
     const m = await mountCard({
       status: 'signed-out',

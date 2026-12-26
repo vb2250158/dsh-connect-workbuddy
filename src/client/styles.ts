@@ -152,10 +152,13 @@ export const WORKBUDDY_CARD_CSS = `
  * bar over the other. One variable, declared where the fill is declared, is what
  * keeps the two from drifting; a test requires every declarer to declare it.
  *
+ * Let the section labels wrap inside the settings column on narrow screens.
+ * The settings column remains the only scroll container.
+ *
  * top:-1px rather than 0, because the strip's own border-bottom is drawn
  * OUTSIDE the box and 0 leaves a 1px slit for the scrolling rows to show
  * through. */
-.dsm-workbuddy-panels{position:sticky;top:-1px;z-index:2;display:flex;align-items:stretch;gap:2px;margin:0;border-bottom:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.24));background:var(--dsm-workbuddy-surface,var(--dsw-alias-bg-layer-1,#17181b))}
+.dsm-workbuddy-panels{position:sticky;top:-1px;z-index:2;display:flex;flex-wrap:wrap;align-items:stretch;gap:2px;margin:0;border-bottom:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.24));background:var(--dsm-workbuddy-surface,var(--dsw-alias-bg-layer-1,#17181b))}
 .dsm-workbuddy-panel-tab{appearance:none;font:inherit;cursor:pointer;border:0;background:transparent;padding:9px 13px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--dsw-alias-label-tertiary,#999);font-size:13px;font-weight:600;line-height:20px;white-space:nowrap;transition:color .15s,border-color .15s}
 .dsm-workbuddy-panel-tab:hover:not(.dsm-workbuddy-panel-tab-active){color:var(--dsw-alias-label-primary,#e6e6e6)}
 .dsm-workbuddy-panel-tab:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#5686fe);outline-offset:1px}

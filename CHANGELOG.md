@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.43.4-fork.3 (2026-12-26)
+
+- 设置页分栏标签按内容区宽度换行，小屏可直接访问包括 SDK 在内的全部六个分栏。
+- Settings section tabs wrap inside the content column so all six sections, including SDK, stay visible on narrow screens.
+
 ## 5.43.4-fork.2 (2026-12-26)
 
 - 为账号池的「自动猫猫旅行」开关补上中文和英文辅助名称，读屏可识别。
