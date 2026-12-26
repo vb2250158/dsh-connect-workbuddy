@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.43.4-fork.2 (2026-12-26)
+
+- 为账号池的「自动猫猫旅行」开关补上中文和英文辅助名称，读屏可识别。
+- Gives the automatic cat travel switch a localized name for screen readers.
+
 ## 5.43.4-fork.1 (2026-12-26)
 
 - 合入 5.43.4 国内账号池猫猫旅行，保留 Windows 源码 Web 宿主适配、浏览器鉴权和账号池布局。自动旅行默认关闭。手动和自动旅行均核对所选账号和实际凭据的归属，跳过只读登录。同一区域已有旅行批次执行时跳过重复请求。

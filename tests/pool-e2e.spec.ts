@@ -24,6 +24,7 @@ import { exclusionOf } from '../src/account-pool.ts'
 import { autoCheckinStorePath, readAutoCheckinState } from '../src/auto-checkin-store.ts'
 import { readGrowthState } from '../src/growth-state-store.ts'
 import * as Shim from '../src/shim.ts'
+import { withFileLock, writeFileAtomic } from '../src/host-peers.ts'
 
 /** Mounted context; disposed after each test. */
 let context: Context | undefined
@@ -150,7 +151,8 @@ async function promoteFirstFixtureToPlugin(accountId: string): Promise<void> {
   const vaultDir = join(home, 'workbuddy-vault', 'cn')
   await mkdir(vaultDir, { recursive: true })
   const now = Date.now()
-  await writeFile(join(vaultDir, `${accountId}.json`), JSON.stringify({
+  const path = join(vaultDir, `${accountId}.json`)
+  const document = JSON.stringify({
     version: 1,
     accountId,
     refreshedAtMs: now - 1000,
@@ -164,7 +166,10 @@ async function promoteFirstFixtureToPlugin(accountId: string): Promise<void> {
       lastRefreshTime: Math.floor((now - 8 * 86_400_000) / 1000),
     },
     account: { uid: 'uid-1', uin: '100000000001', nickname: 'Alpha', enterpriseId: '' },
-  }), 'utf8')
+  })
+  // The discovery mount can still finish a desktop scan. Publish ownership
+  // atomically under the same lock used by that scan's guarded vault writer.
+  await withFileLock(path, () => writeFileAtomic(path, document, { mode: 0o600, dirMode: 0o700 }))
 }
 
 /**
@@ -793,8 +798,8 @@ describe('the mounted plugin: defects found by driving the real code (now fixed)
         expect(overlap.body['rows']).toMatchObject([{ accountId, status: 'skipped', reason: 'in-progress' }])
         expect(read).toHaveBeenCalledTimes(1)
         gate.resolve()
-        await new Promise<void>(resolve => setImmediate(resolve))
-        expect((await run()).body['rows']).toMatchObject([{ accountId, status: 'traveling' }])
+        await expect.poll(async () => (await run()).body['rows'], { timeout: 10_000, interval: 25 })
+          .toMatchObject([{ accountId, status: 'traveling' }])
         expect(read).toHaveBeenCalledTimes(2)
       } finally {
         gate.resolve()
