@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.43.4-fork.5 (2026-12-26)
+
+- ACP 构建只生成入口文件并引用已构建的主入口，避免重复打包内部模块或覆盖宿主入口。
+- The ACP build emits a single entry that imports the existing Host entry. This keeps internal modules from being packed twice and prevents competing builds from writing the Host entry.
+
 ## 5.43.4-fork.4 (2026-12-26)
 
 ### Features

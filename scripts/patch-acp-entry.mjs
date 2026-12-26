@@ -8,10 +8,8 @@
  * beside the real one, and that breaks single-mount guarantees if both ever
  * load in one process.
  *
- * The acp build therefore runs in `unbundle` mode: the output mirrors the
- * source tree, so the emitted `lib/acp.js` keeps its `import … from
- * './index.js'` — a relative reference to the main entry's own artifact in the
- * same `lib/` directory. One file, ~10 lines, nothing to keep in sync.
+ * The ACP build makes the main entry an external import and emits one file.
+ * Its `./index.js` import resolves to the main entry's artifact in `lib/`.
  *
  * This script is the guard, not the rewriter: it asserts the output still has
  * that shape and fails the build loudly if tsdown's modes or paths change.
@@ -33,7 +31,7 @@ function fail(message) {
 
 if (!existsSync(acpEntry)) fail('lib/acp.js not found — did the acp build run?')
 if (!existsSync(join(lib, 'index.js'))) {
-  fail('lib/index.js not found — build the main entry first (tsdown runs the configs in order, main before acp).')
+  fail('lib/index.js not found — verify that the main build produced its entry.')
 }
 
 const source = readFileSync(acpEntry, 'utf8')
@@ -43,11 +41,11 @@ const source = readFileSync(acpEntry, 'utf8')
 // hashed `./index-*.js`. Both are regressions this build must not ship.
 const localImports = [...source.matchAll(/from\s*["'](\.\.?\/[^"']+)["']/g)].map(match => match[1])
 if (localImports.length !== 1 || localImports[0] !== './index.js') {
-  fail(`lib/acp.js must import exactly ./index.js once, found [${localImports.join(', ') || 'none'}] — check the acp build's unbundle mode in tsdown.config.ts.`)
+  fail(`lib/acp.js must import exactly ./index.js once, found [${localImports.join(', ') || 'none'}] — check the ACP build's external entry in tsdown.config.ts.`)
 }
 
 // And it must stay a shim: tens of lines, not a second copy of the plugin.
 const { size } = statSync(acpEntry)
-if (size > 4096) fail(`lib/acp.js is ${size} bytes — the entry got bundled instead of re-exporting. check unbundle mode.`)
+if (size > 4096) fail(`lib/acp.js is ${size} bytes — the entry got bundled instead of re-exporting. check the ACP build's external entry.`)
 
 console.log(`patch-acp-entry: ok (lib/acp.js -> ./index.js, ${size} bytes)`)

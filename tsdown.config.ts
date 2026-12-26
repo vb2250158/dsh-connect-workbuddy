@@ -114,18 +114,24 @@ export default [
     dts: false,
     clean: false,
     define: VERSION_DEFINE,
-    /**
-     * 镜像源码结构（unbundle）：`src/acp.ts` → `lib/acp.js`，对 `./index.ts`
-     * 的引用原样保留为对 `./index.js` 的相对导入。不打包、不复制、无 hash
-     * 文件名，产物与源码一一对应，patch 脚本只剩校验职责。
-     */
-    unbundle: true,
+    plugins: [{
+      name: 'workbuddy-acp-host-entry',
+      resolveId(source) {
+        if (source === './index.ts') return { id: './index.js', external: true }
+      },
+      generateBundle(_options, bundle) {
+        const files = Object.keys(bundle)
+        if (files.length !== 1 || files[0] !== 'acp.js') {
+          this.error(`The ACP runtime build must emit only acp.js. Found: ${files.join(', ')}`)
+        }
+      },
+    }],
     onSuccess: 'node scripts/patch-acp-entry.mjs',
   },
   {
     /**
      * ACP 入口的声明文件（`lib/acp.d.ts`）。emitDtsOnly：本项只产 d.ts 不产
-     * JS——JS 由上一步的 unbundle 构建产出，两步 `clean: false` 互不清产物。
+     * JS——JS 由上一步构建产出，两步 `clean: false` 互不清产物。
      * `build: false`：主构建已经让 tsc 跑过一遍类型检查，这里只需单文件发射。
      */
     entry: { acp: 'src/acp.ts' },
