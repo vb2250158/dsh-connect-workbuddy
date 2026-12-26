@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.43.4-fork.4 (2026-12-26)
+
+### Features
+
+- 新增 ACP 入口 `dsh-connect-workbuddy/acp`（`src/acp.ts`，构建产物 `lib/acp.js` + `lib/acp.d.ts`）：在编辑器桥（如 `deepseek-acp`）这类没有桌面端 `settings` 服务的宿主里挂载本插件时使用。主入口顶层 `inject = ['llm', 'settings']` 在那种宿主会让 Cordis 把 fiber 停在 PENDING——挂载 resolve 但 `apply` 一次都不跑（已实测复现），模型清单完全不可用。新入口复用同一个 `apply`（实测：无 settings 宿主挂载后心跳写入、provider 正常注册），只把 inject 收窄到 `['llm']`；settings 相关功能（配置卡片、搜索提供方切换）内部本就是回调式可选注入，缺席时仅不注册，模型功能不受影响。`tests/acp-entry.spec.ts` 钉住「inject 必须是主入口的真子集、apply 与插件名不分叉」两条契约（含变异验证）。
+- 构建侧：acp 入口用 unbundle 模式单独构建，产物是对 `./index.js` 的相对引用（约 1.5 KB 的 shim），不内联、不共享 chunk——共享 chunk 会把整个 index 提进公共文件，`tests/host-peers.spec.ts` 钉住的「index.js 直接 import 宿主对等包」形状随之破坏。`scripts/patch-acp-entry.mjs` 在构建后校验产物形状（只允许一次 `./index.js` 导入、文件必须保持 shim 体积），tsdown 输出形状变化时 build 失败而不是静默发出坏包。
+
+- Adds a dedicated ACP entry for editors whose host provides LLM but has no settings service.
+
+### Fixes
+
+- 客户端正常取消流式请求时不再记为上游故障，真实的中途失败仍会记录。授权文件诊断只显示一次文件路径。
+- Normal client disconnects no longer produce a warning for a failed upstream stream. Sign-in file diagnostics show the path once.
+
 ## 5.43.4-fork.3 (2026-12-26)
 
 - 设置页分栏标签按内容区宽度换行，小屏可直接访问包括 SDK 在内的全部六个分栏。
