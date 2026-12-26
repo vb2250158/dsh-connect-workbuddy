@@ -62,8 +62,8 @@ dsh plugin --profile desktop exec dsh-connect-workbuddy doctor   # 第一行确�
 
 ### 受支持的宿主范围
 
-维护版 `5.43.3-fork.1` 声明 DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4` 和 `0.4.0-alpha.1`。当前 Windows 源码 Web 受测组合为 DSH `0.4.0-alpha.1`、Cordis `4.2.2-alpha.3`、Schemastery `3.20.2-alpha.3` 和 pi-ai `1.11.0`。
-宿主通过 `engines.dsh` 核对精确版本。各个 `dsh-*` peer 保留历史区间的上界 `<0.4.0-0`，并单独接受 `0.4.0-alpha.1`。
+维护版 `5.43.5-fork.2` 声明 DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.4.0-alpha.1` 和 `0.4.0-alpha.2`。当前 Windows 源码 Web 受测组合为 DSH `0.4.0-alpha.2`、Cordis `4.2.2-alpha.4`、Schemastery `3.20.2-alpha.4` 和 pi-ai `1.11.0`。
+宿主通过 `engines.dsh` 核对精确版本。各个 `dsh-*` peer 保留历史区间的上界 `<0.4.0-0`，并精确接受 `0.4.0-alpha.1` 和 `0.4.0-alpha.2`。
 完整版本判定表与预发布说明见[安装 · 受支持的宿主范围](docs/README/07-安装.md)。
 
 ## 功能一览

@@ -86,11 +86,11 @@ pnpm run test tests/dsh-line.spec.ts tests/issue283-optional-client-ui-peers.spe
 - [ ] `package.json` 里全部 `dsh-*` peer 范围完全一致（`tests/dsh-line.spec.ts` 会强制这一点）
 - [ ] `devDependencies` 的 `dsh-*` 与 `peerDependencies` **逐条相等**（同一个用例会强制这一点）
 - [ ] `pnpm-workspace.yaml` 的公开开发依赖使用同一条 SDK 版本线。源码宿主检查在隔离副本运行 `scripts/prepare-tested-host.mjs`，使用 `tested-environment.json` 声明的宿主依赖。
-- [ ] 两个历史区间均以 `<0.4.0-0` 结束，`0.4.0-alpha.1` 单独精确匹配。`-0` 代表该版本线最早的预发布。复核目标源树、版本门禁、React 和客户端模块的加载。
+- [ ] 两个历史区间均以 `<0.4.0-0` 结束，`0.4.0-alpha.1` 和 `0.4.0-alpha.2` 分别精确匹配。`-0` 代表该版本线最早的预发布。复核目标源树、版本门禁、React 和客户端模块的加载。
 - [ ] 宿主共享包（至少 `@deepseek-ai/schemastery`）不得出现在 `dependencies` / `optionalDependencies`；只保留 peer + devDependency，避免 profile 副本遮蔽宿主（#447）
 - [ ] 两条 README 的「受支持的宿主范围」表与 `package.json` 三者一致
 - [ ] 若本次放宽了上界，已在 `CHANGELOG.md` 说明**依据**（哪些包、如何复核），而不是只写「支持新版本」
-- [ ] **pi-ai 与宿主同批升级**：`dsh-llm-pi-ai@0.4.0-alpha.1` 依赖 `@earendil-works/pi-ai ^1.11.0`。公开开发锁和受测源码宿主均使用 `1.11.0`，以保证 `providers/all` 的运行时导出。
+- [ ] **pi-ai 与宿主同批核对**。`dsh-llm-pi-ai@0.4.0-alpha.2` 依赖 `@earendil-works/pi-ai ^1.11.0`。公开开发锁和受测源码宿主均使用 `1.11.0`，以保证 `providers/all` 的运行时导出。
 - [ ] **overrides 里每一条都真的能解析**：`pnpm why <pkg>` 无输出、且 lockfile 里也没有它，说明这条 override
       指向的版本**从未被任何包依赖**（`dsh-invariants` 就这样挂了一年多，而它锁的版本在 npm 上根本不存在）。
       逐条查：有依赖的必须能解析，没依赖的直接删，别让它继续在清单里声称一份不存在的依赖

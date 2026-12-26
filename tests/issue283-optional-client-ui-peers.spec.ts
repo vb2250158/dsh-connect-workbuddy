@@ -49,9 +49,6 @@ const CLIENT_UI_PEERS: readonly string[] = [
   '@deepseek-ai/dsh-client-ui-settings',
 ]
 
-/** The host line every `dsh-*` peer and devDependency is pinned to. */
-const HOST_RANGE = '>=0.1.7-rc.1 <0.4.0-0 || >=0.3.0-rc.1 <0.4.0-0 || 0.4.0-alpha.1'
-
 interface Manifest {
   version?: string
   peerDependencies?: Record<string, string>
@@ -86,17 +83,11 @@ describe('issue #283 — client-ui peers are optional', () => {
     }
   })
 
-  it('keeps them declared as peers on the host line (the type contract stays)', () => {
-    const peers = manifest().peerDependencies ?? {}
+  it('keeps the optional peers and the matching development dependencies', () => {
+    const { peerDependencies: peers = {}, devDependencies: dev = {} } = manifest()
     for (const name of CLIENT_UI_PEERS) {
-      expect(peers[name], `${name} must stay a peer`).toBe(HOST_RANGE)
-    }
-  })
-
-  it('keeps them as devDependencies, so the type check still compiles', () => {
-    const dev = manifest().devDependencies ?? {}
-    for (const name of CLIENT_UI_PEERS) {
-      expect(dev[name], `${name} must stay a devDependency`).toBe(HOST_RANGE)
+      expect(peers[name], `${name} must stay a peer`).toEqual(expect.any(String))
+      expect(dev[name], `${name} must stay a devDependency`).toBe(peers[name])
     }
   })
 

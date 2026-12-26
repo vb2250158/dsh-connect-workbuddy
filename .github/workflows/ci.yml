@@ -39,7 +39,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: deepseek-ai/deepseek-harness
-          ref: e018ed8b99eca2bef24dcd5299146e4e9ab002c4
+          ref: 22f5e5ba5fe4990824a6d5101e75d752763d9ac0
           path: core
       - name: Verify the declared environment
         run: |

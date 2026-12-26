@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.43.5-fork.2 (2026-12-26)
+
+- Windows 源码 Web 受测环境更新至 DSH `0.4.0-alpha.2`、Cordis `4.2.2-alpha.4` 和 Schemastery `3.20.2-alpha.4`。宿主门禁与 peer 依赖精确接受这些版本，保留此前支持范围。
+- Updates the Windows source Web test target to DSH `0.4.0-alpha.2`, Cordis `4.2.2-alpha.4` and Schemastery `3.20.2-alpha.4`. The host gate and peer dependencies admit those exact versions alongside previously supported versions.
+
 ## 5.43.5-fork.1 (2026-12-26)
 
 - 合入 WorkBuddy 5.43.5。ACP 构建在独立临时目录校验唯一的 `acp.js` 后才安装，额外文件或目录都会使构建失败。构建结束时逐项检查主入口、ACP、独立命令行和客户端声明的产物。
