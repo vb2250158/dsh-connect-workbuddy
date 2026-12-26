@@ -39,7 +39,7 @@ describe('the acp entry (dsh-connect-workbuddy/acp)', () => {
   })
 
   it('does not re-export the main entry\'s namespace wholesale', () => {
-    // Re-exporting `*` from './index.ts' would drag the main entry's
+    // Re-exporting `*` from './index.js' would drag the main entry's
     // `inject` (and every other export) back into the acp namespace, and the
     // loader picks whichever `inject` it finds. The entry must declare its
     // own surface.

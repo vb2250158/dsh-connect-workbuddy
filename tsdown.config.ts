@@ -102,36 +102,27 @@ export default [
      *
      * 这里也不内联：acp.ts 复用 index 的整个 apply，任何复制都会让两份代码
      * 随发布漂移。构建产物以 `./index.js` 的相对引用指回主入口（同目录出包，
-     * 运行时零复制、零漂移），由 `scripts/patch-acp-entry.mjs` 在构建后验证。
+     * 运行时零复制、零漂移）。守卫验证临时目录的唯一产物和相对引用后，
+     * 才把 shim 安装到 `lib/acp.js`，防止镜像模块进入发布包。
      * ACP 的声明由下一个构建步骤生成。
      */
     entry: { acp: 'src/acp.ts' },
-    outDir: 'lib',
+    outDir: '.tmp-acp-build',
     format: ['esm'],
     platform: 'node',
     target: 'es2024',
     fixedExtension: false,
     dts: false,
-    clean: false,
+    clean: true,
     define: VERSION_DEFINE,
-    plugins: [{
-      name: 'workbuddy-acp-host-entry',
-      resolveId(source) {
-        if (source === './index.ts') return { id: './index.js', external: true }
-      },
-      generateBundle(_options, bundle) {
-        const files = Object.keys(bundle)
-        if (files.length !== 1 || files[0] !== 'acp.js') {
-          this.error(`The ACP runtime build must emit only acp.js. Found: ${files.join(', ')}`)
-        }
-      },
-    }],
+    inputOptions: { external: ['./index.js'] },
+    unbundle: true,
     onSuccess: 'node scripts/patch-acp-entry.mjs',
   },
   {
     /**
      * ACP 入口的声明文件（`lib/acp.d.ts`）。emitDtsOnly：本项只产 d.ts 不产
-     * JS——JS 由上一步构建产出，两步 `clean: false` 互不清产物。
+     * JS——由上一步验证并写入，声明构建通过 `clean: false` 保留其它 `lib/` 产物。
      * `build: false`：主构建已经让 tsc 跑过一遍类型检查，这里只需单文件发射。
      */
     entry: { acp: 'src/acp.ts' },
