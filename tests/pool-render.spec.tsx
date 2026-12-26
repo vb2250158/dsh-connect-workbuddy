@@ -173,13 +173,19 @@ describe('a batch refreshes the card exactly once, only on success (M-4)', () =>
     ['row.poolCheckinAll', 'read-only', 'row.poolLogSkippedReadOnly'],
     ['row.poolCheckinAll', 'unsupported', 'row.poolLogCheckinUnsupported'],
     ['row.poolGrowthRedeemRun', 'read-only', 'row.poolLogSkippedReadOnly'],
-  ])('shows the localized skip reason for each account after %s (%s)', async (button, reason, message) => {
+  ])('shows the localized skip reason with the current account label after %s (%s)', async (button, reason, message) => {
     stubFetch(() => ({
-      body: { rows: [{ accountId: GENUINE_ID, accountName: 'Account A', status: 'skipped', reason, message: 'raw host reason' }] },
+      body: { rows: [{ accountId: GENUINE_ID, accountName: 'Real One', status: 'skipped', reason, message: 'raw host reason' }] },
     }))
-    const m = await mount(AccountPool, baseProps())
+    const m = await mount(AccountPool, baseProps({
+      pool: poolOf({
+        memberAccountIds: [GENUINE_ID],
+        effectiveMemberAccountIds: [GENUINE_ID],
+        accounts: [{ ...GENUINE_ACCOUNT, alias: 'Project alias' }],
+      }),
+    }))
     await m.click(m.button(button))
-    expect(m.text()).toContain(`${message}|accountName=Account A`)
+    expect(m.text()).toContain(`${message}|accountName=Project alias · Real One`)
     expect(m.text()).not.toContain('raw host reason')
     await m.unmount()
   })
@@ -1811,8 +1817,8 @@ describe('cat travel UI (issue #463)', () => {
               { accountId: GENUINE_ID, accountName: 'Real One', status: 'claimed', credit: 10, location: '咖啡馆', remainingMs: 60 * 60_000 },
               { accountId: GENUINE_ID, accountName: 'Real One', status: 'claimed', credit: 5 },
               { accountId: GENUINE_ID, accountName: 'Real One', status: 'traveling', location: '海边', remainingMs: 30 * 60_000 },
-              { accountId: GENUINE_ID, accountName: 'Busy', status: 'skipped', reason: 'in-progress' },
-              { accountId: GENUINE_ID, accountName: 'Read Only', status: 'skipped', reason: 'read-only' },
+              { accountId: GENUINE_ID, accountName: 'Real One', status: 'skipped', reason: 'in-progress' },
+              { accountId: GENUINE_ID, accountName: 'Real One', status: 'skipped', reason: 'read-only' },
               { accountId: GENUINE_ID, accountName: 'Real One', status: 'skipped', reason: 'no-active-buddy' },
               { accountId: GENUINE_ID, accountName: 'Real One', status: 'skipped', reason: 'daily-limit-reached' },
               { accountId: GENUINE_ID, accountName: 'Real One', status: 'failed', message: 'boom' },
@@ -1831,8 +1837,8 @@ describe('cat travel UI (issue #463)', () => {
     expect(text).toContain('row.poolLogTravelClaimedAndDeparted|accountName=Real One|credit=10|location=咖啡馆|eta=row.poolTravelEtaMinutes|minutes=60')
     expect(text).toContain('row.poolLogTravelClaimed|accountName=Real One|credit=5')
     expect(text).toContain('row.poolLogTravelTraveling|accountName=Real One|location=海边|eta=row.poolTravelEtaMinutes|minutes=30')
-    expect(text).toContain('row.poolLogTravelBusy|accountName=Busy')
-    expect(text).toContain('row.poolLogSkippedReadOnly|accountName=Read Only')
+    expect(text).toContain('row.poolLogTravelBusy|accountName=Real One')
+    expect(text).toContain('row.poolLogSkippedReadOnly|accountName=Real One')
     expect(text).toContain('row.poolLogTravelNoBuddy|accountName=Real One')
     expect(text).toContain('row.poolLogTravelDailyLimit|accountName=Real One')
     expect(text).toContain('row.poolLogTravelFailed|accountName=Real One|message=boom')
