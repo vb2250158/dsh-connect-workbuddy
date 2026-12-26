@@ -941,6 +941,13 @@ export interface Config {
    */
   wireProfile?: 'conservative' | 'balanced'
   /**
+   * Global `/v3/config` catalog strategy (issue #528). `desktop` (default)
+   * uses the installed WorkBuddy AI 5.13.x UA and its strict `agents[cli].models`
+   * roster, de-duplicated by display name, with the CLI document as a settled-
+   * price overlay. `legacy` restores the older two-channel merge for rollback.
+   */
+  globalCatalogMode?: 'desktop' | 'legacy'
+  /**
    * How often the card refreshes its account table, in milliseconds.
    *
    * One of 60000 / 300000 / 600000 / 1800000 / 3600000; absent reads as 5
@@ -1637,6 +1644,11 @@ export const Config: z<Config> = z.object({
       .default('balanced')
       .description('Outbound identity profile. "balanced" (default) makes every request claim the same client (WorkBuddy product/IDE/agent headers, X-CodeBuddy-Request, Accept-Language, X-Root-Request-ID, and a per-account X-Machine-ID/X-Session-ID pair) and gives the billing routes a User-Agent plus Origin/Referer. "conservative" restores the 5.16.0 bytes exactly, including X-Product: SaaS.'),
   ) as unknown as z<'conservative' | 'balanced'>,
+  globalCatalogMode: asVolatile(
+    z.union([z.const('desktop' as const), z.const('legacy' as const)])
+      .default('desktop')
+      .description('Global /v3/config catalog strategy. "desktop" (default) takes the WorkBuddy AI 5.13.x desktop document\'s strict agents[cli].models roster, de-duplicated by display name (cheapest variant wins), and overlays settled CLI prices when available. "legacy" restores the older two-channel CLI+app merge for rollback.'),
+  ),
   /**
    * How often the card re-reads the usage document.
    *
@@ -2106,6 +2118,8 @@ export function apply(ctx: Context, config: Config): void {
         // 每账号覆盖值（设置里齿轮保存的那些）。请求路径按 uid 查，读盘有 5 秒
         // 缓存；保存会立刻失效那次缓存，所以改完下一条请求就生效。
         deviceProfiles,
+        // 国际版目录策略（issue #528）：默认 desktop，legacy 供回退。
+        globalCatalogMode: () => unwrapVolatile(config.globalCatalogMode) ?? 'desktop',
         // 真实值档的 token 源。档位由 `deviceProfiles.mode()` 决定：真实值档只
         // 认这一个源，虚拟值档完全不碰它（见 `wireIdentity`）。
         realDevice: turing.tokens,
@@ -4971,6 +4985,9 @@ export function apply(ctx: Context, config: Config): void {
       // Nothing is excluded, yet failover found no candidate: every member was
       // either already tried this request or has no resolvable credential. The
       // first is the common case and the honest one to report.
+      if (members.length === 1) {
+        return { message: '账号池仅有一个账号，本次请求已尝试该账号', transient: false }
+      }
       return { message: '池中其余账号本次请求都已尝试过', transient: false }
     }
     // One clause per DISTINCT reason, with a count, so "三个账号都在冷却" reads

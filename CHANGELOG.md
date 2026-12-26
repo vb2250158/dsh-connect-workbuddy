@@ -4,6 +4,8 @@
 
 - Windows 源码 Web 受测环境更新至 DSH `0.4.0-alpha.2`、Cordis `4.2.2-alpha.4` 和 Schemastery `3.20.2-alpha.4`。宿主门禁与 peer 依赖精确接受这些版本，保留此前支持范围。
 - Updates the Windows source Web test target to DSH `0.4.0-alpha.2`, Cordis `4.2.2-alpha.4` and Schemastery `3.20.2-alpha.4`. The host gate and peer dependencies admit those exact versions alongside previously supported versions.
+- 合入上游的旅行开关读屏名称、只读凭据诊断提示、本地上下文计价拒绝和传输错误归因。国际版目录默认对齐桌面端名册，保留已启用模型、CLI 价格和可用回退。设为 `globalCatalogMode: legacy` 后，下次刷新使用原有目录来源。
+- Brings in the upstream travel switch label, read-only diagnostic message, local context-pricing errors, and transport error guidance. The international catalog uses the desktop model list while preserving enabled models, CLI pricing and fallback. Set `globalCatalogMode: legacy` to use the earlier catalog sources on the next refresh.
 
 ## 5.43.5-fork.1 (2026-12-26)
 
