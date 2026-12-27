@@ -275,7 +275,7 @@ One class of state in the pool **does not go through a draft**: probe results, c
 
 ## Install
 
-> **Maintained host target.** Version `5.43.5-fork.2` declares DSH `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.4.0-alpha.1` and `0.4.0-alpha.2`. The Windows source Web test target pairs DSH `0.4.0-alpha.2` with Cordis `4.2.2-alpha.4`, Schemastery `3.20.2-alpha.4` and pi-ai `1.11.0`.
+> **Maintained host target.** Version `5.43.6-fork.2` declares DSH `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.4.0-alpha.1`, `0.4.0-alpha.2` and `0.4.0-rc.1`. The Windows source Web test target pairs DSH `0.4.0-rc.1` with Cordis `4.3.0`, Schemastery `3.21.0`, Cosmokit `1.11.0` and pi-ai `1.11.0`.
 
 > ⚠️ **For the CN 「channel verification」 400 (`code 11128`), make sure the plugin is ≥ 5.14.1.** From 5.13.1 the plugin rewrites the known fixed fingerprints **before the request is sent**, and 5.14.0 adds the Web-GUI paragraph's SECOND sentence (#167, the branch still reproducing on 5.13.1); 5.12.x and earlier only had the neutral-head + zero-width ladder, which measured **400 on every rung** for the same body (matrix in [#164](https://github.com/dingminhua/dsh-connect-workbuddy/issues/164)). Anyone left on an older build keeps hitting a 400 that is already fixed, and it looks like "fails every single time, restarting does nothing".
 >
@@ -300,7 +300,7 @@ One class of state in the pool **does not go through a draft**: probe results, c
 
 ### Supported host range
 
-The maintained package declares `engines.dsh: 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || 0.4.0-alpha.1 || 0.4.0-alpha.2`. DSH applies that range when admitting the bundle. The table below describes the underlying dependency peer ranges.
+The maintained package declares `engines.dsh: 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || 0.4.0-alpha.1 || 0.4.0-alpha.2 || 0.4.0-rc.1`. DSH applies that range when admitting the bundle. The table below describes the underlying dependency peer ranges.
 
 | Host version | Dependency peer range |
 | --- | --- |
@@ -308,7 +308,7 @@ The maintained package declares `engines.dsh: 0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-
 | `0.2.x` **GA** (`0.2.0`, `0.2.1`, …) | ✅ supported (verified from 2.1.2) |
 | `0.2.x` **prerelease** (`0.2.0-rc.1`, `0.2.1-rc.1`, …) | ⚠️ outside the declared range — see below |
 | `0.3.0-rc.1` / `0.3.0-rc.2` / `0.3.0-rc.3` / `0.3.0-rc.4` | In range; settings use React 19 and slots load through the browser bundle |
-| `0.4.0-alpha.1`, `0.4.0-alpha.2` | Exact matches |
+| `0.4.0-alpha.1`, `0.4.0-alpha.2`, `0.4.0-rc.1` | Exact matches |
 | Other versions at or above `0.4.0-0` | Outside the declared range |
 | `0.1.6` and earlier | ❌ explicitly refused (0.1.5 users should stay on v2.0.15) |
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.43.6-fork.2 (2026-12-26)
+
+- Windows 源码 Web 环境对齐 DSH `0.4.0-rc.1`、Cordis `4.3.0`、Schemastery `3.21.0` 和 Cosmokit `1.11.0`。宿主与 DSH 依赖的准入范围只精确增加 `0.4.0-rc.1`。
+- Updates the Windows source Web target to DSH `0.4.0-rc.1`, Cordis `4.3.0`, Schemastery `3.21.0` and Cosmokit `1.11.0`. The existing host and DSH peer ranges gain the exact RC.1 version.
+
 ## 5.43.6-fork.1 (2026-12-26)
 
 - 合入 WorkBuddy 5.43.6 的本机账号别名和按会话选择账号。用完整账号标签区分账号，保留现有账号池恢复操作、用量读取许可和 ACP 入口校验。

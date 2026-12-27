@@ -71,11 +71,11 @@ function manifest(): {
  */
 const UPPER_BOUND = '<0.4.0-0'
 const LOWER_BOUND = '>=0.1.7-rc.1'
-const TESTED_HOST = '0.4.0-alpha.2'
-const TESTED_CORDIS = '4.2.2-alpha.4'
-const TESTED_SCHEMASTERY = '3.20.2-alpha.4'
-const SUPPORTED_ALPHA_HOSTS = ['0.4.0-alpha.1', TESTED_HOST]
-const DSH_RANGE = `${LOWER_BOUND} ${UPPER_BOUND} || >=0.3.0-rc.1 ${UPPER_BOUND} || ${SUPPORTED_ALPHA_HOSTS.join(' || ')}`
+const TESTED_HOST = '0.4.0-rc.1'
+const TESTED_CORDIS = '4.3.0'
+const TESTED_SCHEMASTERY = '3.21.0'
+const SUPPORTED_0_4_HOSTS = ['0.4.0-alpha.1', '0.4.0-alpha.2', TESTED_HOST]
+const DSH_RANGE = `${LOWER_BOUND} ${UPPER_BOUND} || >=0.3.0-rc.1 ${UPPER_BOUND} || ${SUPPORTED_0_4_HOSTS.join(' || ')}`
 
 /** 每个声明了 `dsh-*` peer 的包名与其范围。 */
 function dshPeers(section: 'peerDependencies' | 'devDependencies'): Array<[string, string]> {
@@ -213,7 +213,7 @@ function declaredRange(): string {
 
 describe('declared DSH host line', () => {
   it('pins the maintained package host gate to the three supported RCs and two alphas', () => {
-    expect(manifest().engines?.dsh).toBe(`0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || ${SUPPORTED_ALPHA_HOSTS.join(' || ')}`)
+    expect(manifest().engines?.dsh).toBe(`0.3.0-rc.2 || 0.3.0-rc.3 || 0.3.0-rc.4 || ${SUPPORTED_0_4_HOSTS.join(' || ')}`)
   })
 
   it('declares at least the ten dsh packages the plugin actually imports', () => {
@@ -293,13 +293,13 @@ describe('declared DSH host line', () => {
     expect(satisfiesRange('0.3.0', declared)).toBe(true)
   })
 
-  it('admits the two declared 0.4 prereleases in either semver mode', () => {
+  it('admits the three declared 0.4 prereleases in either semver mode', () => {
     const declared = declaredRange()
     for (const includePrerelease of [false, true]) {
-      for (const host of SUPPORTED_ALPHA_HOSTS) {
+      for (const host of SUPPORTED_0_4_HOSTS) {
         expect(satisfiesRange(host, declared, { includePrerelease }), host).toBe(true)
       }
-      for (const host of ['0.4.0-0', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0', '0.5.0-rc.1']) {
+      for (const host of ['0.4.0-0', '0.4.0-alpha.3', '0.4.0-rc.2', '0.4.0', '0.5.0-rc.1']) {
         expect(satisfiesRange(host, declared, { includePrerelease }), host).toBe(false)
       }
     }
@@ -315,6 +315,7 @@ describe('declared DSH host line', () => {
     expect(satisfiesRange('4.2.0', declared)).toBe(true)
     expect(satisfiesRange('4.2.2-alpha.1', declared)).toBe(true)
     expect(satisfiesRange('4.2.2-alpha.3', declared)).toBe(true)
+    expect(satisfiesRange('4.2.2-alpha.4', declared)).toBe(true)
     expect(satisfiesRange(TESTED_CORDIS, declared)).toBe(true)
     expect(satisfiesRange('4.2.2-alpha.2', declared)).toBe(false)
     expect(satisfiesRange('4.2.2-alpha.5', declared)).toBe(false)
@@ -326,6 +327,7 @@ describe('declared DSH host line', () => {
     expect(satisfiesRange('3.20.0', declared)).toBe(true)
     expect(satisfiesRange('3.20.2-alpha.1', declared)).toBe(true)
     expect(satisfiesRange('3.20.2-alpha.3', declared)).toBe(true)
+    expect(satisfiesRange('3.20.2-alpha.4', declared)).toBe(true)
     expect(satisfiesRange(TESTED_SCHEMASTERY, declared)).toBe(true)
     expect(satisfiesRange('3.20.2-alpha.2', declared)).toBe(false)
     expect(satisfiesRange('3.20.2-alpha.5', declared)).toBe(false)
@@ -383,17 +385,18 @@ describe('declared DSH host line', () => {
 })
 
 describe('engines.dsh declares the host line for markets that read it', () => {
-  // The maintained fork admits both verified alphas and three preceding RCs in its market entry.
+  // The maintained fork admits both three verified 0.4 prereleases and three preceding RCs in its market entry.
   // The wider peer range serves package resolution only.
-  it('accepts both declared alphas and the preceding RCs in either semver mode', () => {
+  it('accepts the declared 0.4 prereleases and preceding RCs in either semver mode', () => {
     const declared = manifest().engines?.dsh
     if (declared === undefined) throw new Error('engines.dsh must be declared')
     const { core: tested } = JSON.parse(readFileSync(new URL('../tested-environment.json', import.meta.url), 'utf8'))
     expect(tested.version).toBe(TESTED_HOST)
     expect(tested.cordis).toBe(TESTED_CORDIS)
     expect(tested.schemastery).toBe(TESTED_SCHEMASTERY)
+    expect(tested.cosmokit).toBe('1.11.0')
     for (const includePrerelease of [false, true]) {
-      for (const host of SUPPORTED_ALPHA_HOSTS) {
+      for (const host of SUPPORTED_0_4_HOSTS) {
         expect(satisfiesRange(host, declared, { includePrerelease }), host).toBe(true)
       }
       expect(satisfiesRange('0.3.0-rc.2', declared, { includePrerelease })).toBe(true)
@@ -408,7 +411,7 @@ describe('engines.dsh declares the host line for markets that read it', () => {
   it('blocks unverified 0.4 versions via engines.dsh', () => {
     const declared = manifest().engines?.dsh
     if (declared === undefined) throw new Error('engines.dsh must be declared')
-    for (const host of ['0.4.0-0', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0']) {
+    for (const host of ['0.4.0-0', '0.4.0-alpha.3', '0.4.0-rc.2', '0.4.0']) {
       expect(
         satisfiesRange(host, declared, { includePrerelease: true }),
         `${host} must be blocked by ${JSON.stringify(declared)}`,

@@ -14,7 +14,7 @@
  *
  * `dsh-connect-atomcode` does the same thing with `'atomcode-bridge'`.
  */
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'codebuddy-bridge': {
       kind: 'codebuddy-bridge'
@@ -26,7 +26,7 @@ declare module '@deepseek-ai/dsh-llm' {
      * Its own kind for the same reason as above — and one more: the engine's
      * counter must be able to tell "the human typed something" (`kind: 'user'`)
      * from "the plugin sent this". If both arrived as `'user'`, the plugin's own
-     * message would reset the consecutive counter and the cap of 3 could never
+     * message would reset the consecutive counter and the configured cap could never
      * be reached.
      *
      * `form: 'notice'` is the honest classification: one thing happened, it
