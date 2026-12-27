@@ -1,5 +1,25 @@
 # Changelog
 
+## 5.43.8-fork.1 (2026-12-27)
+
+- 合入 WorkBuddy 5.43.8 的 RC.1 开发基线。三个 Cordis 插件显式固定到已验的 1.3.0，沿用 Windows 源码 Web 宿主准入与现有消息来源声明。
+- Merges the WorkBuddy 5.43.8 RC.1 development baseline. The three Cordis plugins are pinned to the verified version 1.3.0. Windows source Web host admission and the message-source declarations carry forward.
+
+## 5.43.8 (2026-12-27)
+
+### Fixes
+
+- 同步 DSH `0.4.0-rc.1` 开发/测试基线：`dsh-*` 整线升到 `0.4.0-rc.1`，cordis `4.3.0`、schemastery `3.21.0`、pi-ai `1.11.0`，并补齐 cordis-plugin-include/group/loader `1.3.0` override，避免开发环境继续解析旧 Cordis 插件线。
+- 按 DSH alpha.3 升级指南，将 `MessageSourceMap` 模块声明从 `@deepseek-ai/dsh-llm` 根入口迁到 `@deepseek-ai/dsh-llm/types`；运行时导出与消息内容不变，避免 TypeScript 同时合并两个模块名时丢弃声明。
+
+### Docs
+
+- 更新已验证宿主范围：`0.4.0-rc.1` 已在当前 Desktop profile 实际加载（`fiberPhase=active`），且 rc.1 开发基线下完整检查通过。详见 [DSH-0.4.0-RC1-FOLLOWUP.md](docs/DSH-0.4.0-RC1-FOLLOWUP.md)。
+
+### Notes
+
+- 本版为开发基线与类型声明维护版，不改变运行时行为；#477 的桌面凭据普通 chat 会话吊销仍未修复。
+
 ## 5.43.7-fork.1 (2026-12-27)
 
 - 合入 WorkBuddy 5.43.7。输入框按当前会话与区域显示已选账号的积分，Windows 版本化安装恢复自动定位 SDK。构建与验收使用 Windows 源码 Web 的 DSH 0.4.0-rc.1。
