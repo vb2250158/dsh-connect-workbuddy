@@ -1,5 +1,23 @@
 # Changelog
 
+## 5.43.9-fork.1 (2026-12-27)
+
+- 合入 WorkBuddy 5.43.9。登录、导入和移除按区域隔离在途状态，设置页按实际滚动容器定位页签和保存栏。保留 Windows 源码 Web 的 RC.1 准入、本机账号标签和窄屏页签布局。
+- Merges WorkBuddy 5.43.9. Sign-in, import and removal track in-flight state by region. Settings tabs and save controls follow the actual scroll container. This keeps RC.1 admission for Windows source Web, local account labels and the narrow-screen tab layout.
+
+## 5.43.9 (2026-12-27)
+
+### Fixes
+
+- 登录与导入的在途状态按区域隔离，切换国内/国际版时不会复用另一区域的 pending、错误或成功结果（PR #559）。
+- 设置页与侧栏面板使用独立的粘性布局滚动上下文，避免嵌套滚动容器互相影响（PR #557）。
+- 账号删除提交成功后，即使随后刷新失败也不再恢复旧账号；保留删除结果并提示刷新失败，不把已删除账号重新放回列表（PR #558）。
+
+### Notes
+
+- 本版只交付 PR #559/#557/#558；PR #556 的 signed-out 账号管理池刷新失败 blocker 与 PR #561 的账号页交互/a11y blocker 尚未合入，不包含在本版。
+- #477 的桌面凭据普通 chat 会话吊销仍未修复。
+
 ## 5.43.8-fork.1 (2026-12-27)
 
 - 合入 WorkBuddy 5.43.8 的 RC.1 开发基线。三个 Cordis 插件显式固定到已验的 1.3.0，沿用 Windows 源码 Web 宿主准入与现有消息来源声明。

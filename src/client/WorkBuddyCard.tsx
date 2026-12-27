@@ -113,7 +113,7 @@ import { inlineProbeReason } from './probe-reason.ts'
 import { remainingText } from './remaining.ts'
 import { availabilityLine, formatShortClock } from './account-state.ts'
 import { IconStylePreference, PluginIcon } from './plugin-icon.tsx'
-import { updateStickyTabs } from './series-layout.ts'
+import { observeStickyLayout } from './series-layout.ts'
 import { WORKBUDDY_CARD_CSS } from './styles.ts'
 import { searchReasonLabel, searchedView, signedOutNotice, signedOutText } from './searched-paths.ts'
 import type { Translate } from './searched-paths.ts'
@@ -1016,6 +1016,8 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
   const [tpsMeasuredAt, setTpsMeasuredAt] = useState<Record<string, number>>({})
   /** The last sweep's tally, cleared when the next one starts. */
   const [sweepSummary, setSweepSummary] = useState<string | undefined>(undefined)
+  /** Page-like surfaces use this node as the anchor for their scroll observer. */
+  const pageRef = useRef<HTMLDivElement | null>(null)
   const mounted = useRef(true)
 
   useEffect(() => {
@@ -1024,6 +1026,20 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
   }, [])
 
   useEffect(() => settingsScope?.subscribe(() => { setSettingsRevision(value => value + 1) }), [settingsScope])
+
+  /**
+   * Sticky tabs and save bars describe the scrollport that actually moves them.
+   *
+   * The standalone page scrolls itself; the Settings surface leaves overflow
+   * visible and delegates scrolling to the host column. `observeStickyLayout`
+   * resolves that ancestor, listens for reflow as well as scrolling, and returns
+   * the cleanup React needs when the surface unmounts or StrictMode replays the
+   * effect.
+   */
+  useEffect(() => {
+    if ((!pageSurface && !settingsSurface) || pageRef.current === null) return
+    return observeStickyLayout(pageRef.current)
+  }, [pageSurface, settingsSurface])
 
   /**
    * Per-region latest-wins guard for the usage fetch.
@@ -4438,9 +4454,13 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
                       // reported as a save failure.
                       onSaved={async () => (await refreshUsage(activeRegion)) !== undefined}
                       // Hands the PROMISE back, not a fire-and-forget call: the
-                      // pool keeps its row veil up until the fresh snapshot has landed
-                      // (see the `onRefresh` prop note in AccountPool).
-                      onRefresh={() => refreshUsage(activeRegion)}
+                      // pool keeps its row veil up until the fresh snapshot has
+                      // landed (see the `onRefresh` prop note in AccountPool).
+                      // `refreshUsage` signals failure by RESOLVING undefined,
+                      // so translate it to the explicit boolean outcome the pool
+                      // needs to distinguish a failed display refresh from the
+                      // removal write that already committed.
+                      onRefresh={async () => (await refreshUsage(activeRegion)) !== undefined}
                       // 设备头设置（「虚拟值 / 真实值」+ 每账号齿轮）。三件一起
                       // 只在 Host 真的回了设置时才传：一个没有这条路由的 Host
                       // 不该出现一个点不动的开关。
@@ -5369,7 +5389,7 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
 
   if (pageSurface || settingsSurface) {
     return (
-      <div className={settingsSurface ? 'dsm-workbuddy-page dsm-workbuddy-settings' : 'dsm-workbuddy-page'} ref={page => { if (page !== null) requestAnimationFrame(() => { updateStickyTabs(page) }) }} onScroll={event => { updateStickyTabs(event.currentTarget) }}>
+      <div className={settingsSurface ? 'dsm-workbuddy-page dsm-workbuddy-settings' : 'dsm-workbuddy-page'} ref={pageRef}>
         {pageHead}
         <div className="dsm-workbuddy-page-body">{cardBody}</div>
       </div>
