@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, posix } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   authFileName,
   defaultDesktopAuthDirs,
@@ -698,10 +698,16 @@ describe('WorkBuddyCredentialStore refresh', () => {
       vaultDir,
       refresh: async () => { calls += 1; throw new Error('refresh endpoint down') },
     })
-    await addPluginAccount(store, { accessToken: 'token-live', expiresAtMs: Date.now() + 60_000 })
-    const credential = await store.resolve()
-    expect(credential.accessToken).toBe('token-live')
-    expect(calls, 'the renewable credential must actually attempt refresh').toBe(1)
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      await addPluginAccount(store, { accessToken: 'token-live', expiresAtMs: now + 60_000 })
+      const credential = await store.resolve()
+      expect(credential.accessToken).toBe('token-live')
+      expect(calls, 'the renewable credential must actually attempt refresh').toBe(1)
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('persists a plugin refresh to the unified vault and never writes the desktop file', async () => {
@@ -1217,6 +1223,17 @@ describe('WorkBuddyCredentialStore rotation override', () => {
     const beta = accounts.find(account => account.accountName === 'Beta')
     store.setRotatedAccount(beta?.id)
     expect((await store.current())?.nickname).toBe('Beta')
+  })
+
+  it('reads the saved credential without consulting a stale runtime override', async () => {
+    const store = await twoAccounts()
+    const accounts = await store.accounts()
+    const alpha = accounts.find(account => account.accountName === 'Alpha')
+    const beta = accounts.find(account => account.accountName === 'Beta')
+    store.selectAccount(alpha?.id)
+    store.setRotatedAccount(beta?.id)
+    expect((await store.current())?.nickname).toBe('Beta')
+    expect((await store.savedCredential())?.nickname).toBe('Alpha')
   })
 
   it('does NOT change the user\'s saved selection', async () => {

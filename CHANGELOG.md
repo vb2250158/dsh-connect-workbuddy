@@ -1,5 +1,24 @@
 # Changelog
 
+## 5.43.7-fork.1 (2026-12-27)
+
+- 合入 WorkBuddy 5.43.7。输入框按当前会话与区域显示已选账号的积分，Windows 版本化安装恢复自动定位 SDK。构建与验收使用 Windows 源码 Web 的 DSH 0.4.0-rc.1。
+- Merges WorkBuddy 5.43.7. The composer shows the selected account's credits for the current session and region. Windows versioned installs support SDK discovery again. This release was built and tested with DSH 0.4.0-rc.1 on Windows source Web.
+
+## 5.43.7 (2026-12-27)
+
+### Features
+
+- 输入框积分读数按会话与区域显示已选账号余额：手动首选显示首选账号、自动推荐并保持显示当前实际绑定、跟随全局显示全局当前账号；未确定显示「待选择」，不可读或失败显示「不可用」并清掉旧值。触发器与面板行共用同一标记（会话首选 / 当前绑定 / 跟随全局），全局当前行标为「全局选用」；面板行点击仍切换全局账号并明确标注；切会话、区域或账号立即清空旧值并重读，旧请求的迟到应答不会覆盖新值。新增受保护只读路由 `POST /plugins/dsh-connect-workbuddy/session-account-balance`，只读取该会话已选的一个账号，不修改全局配置、凭据或选号策略（#551 / PR #555）。
+
+### Fixes
+
+- 修复 Windows 版本化安装下 SDK 自动发现退化为根启动器的问题：自动发现保留完整 `exists/readFile/readDir` 版本化探针，测试缝注入任一文件系统能力时只使用注入能力；`VERSIONED_EXECUTABLE_NAMES` 增加 `WorkBuddyAI-app.exe`，国际版可命中 `versions/<ver>/resources/app.asar.unpacked/native/turing-sdk`（#553 / PR #554）。
+
+### Notes
+
+- 本版只交付上述两项修复；#477 的桌面凭据普通 chat 会话吊销仍未修复，继续保持独立 OAuth 临时规避与上游跟踪。
+
 ## 5.43.6-fork.2 (2026-12-26)
 
 - Windows 源码 Web 环境对齐 DSH `0.4.0-rc.1`、Cordis `4.3.0`、Schemastery `3.21.0` 和 Cosmokit `1.11.0`。宿主与 DSH 依赖的准入范围只精确增加 `0.4.0-rc.1`。
