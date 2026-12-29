@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.43.11-fork.2 (2026-12-29)
+
+- 精确增加 DSH `0.4.1-alpha.1`、Cordis `4.3.1-alpha.1` 与 Schemastery `3.21.1-alpha.1` 的兼容声明。保留已有版本范围与构建流程。
+- Adds exact support for DSH `0.4.1-alpha.1`, Cordis `4.3.1-alpha.1` and Schemastery `3.21.1-alpha.1`. Existing ranges and build steps stay unchanged.
+
 ## 5.43.11-fork.1 (2026-12-29)
 
 - 合入 WorkBuddy 5.43.11。国际版同名模型保留所有已启用的不同 ID，包括仅在 CLI 目录出现的模型。切换目录模式后下一次刷新生效。保留账号管理、本地样式和 Windows 源码 Web 的 RC.1 支持。

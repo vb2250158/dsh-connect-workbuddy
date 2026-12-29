@@ -62,8 +62,8 @@ dsh plugin --profile desktop exec dsh-connect-workbuddy doctor   # 第一行确�
 
 ### 受支持的宿主范围
 
-维护版 `5.43.10-fork.1` 声明 DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.4.0-alpha.1`、`0.4.0-alpha.2` 和 `0.4.0-rc.1`。当前 Windows 源码 Web 受测组合为 DSH `0.4.0-rc.1`、Cordis `4.3.0`、Schemastery `3.21.0`、Cosmokit `1.11.0` 和 pi-ai `1.11.0`。 官方 Desktop 与开发线的复核见 [RC.1 复核记录](docs/DSH-0.4.0-RC1-FOLLOWUP.md)。
-宿主通过 `engines.dsh` 核对精确版本。各个 `dsh-*` peer 保留历史区间的上界 `<0.4.0-0`，并精确接受 `0.4.0-alpha.1`、`0.4.0-alpha.2` 和 `0.4.0-rc.1`。
+维护版 `5.43.11-fork.2` 声明 DSH `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.4.0-alpha.1`、`0.4.0-alpha.2`、`0.4.0-rc.1` 和 `0.4.1-alpha.1`。新增版本对应的精确 peer 为 Cordis `4.3.1-alpha.1` 与 Schemastery `3.21.1-alpha.1`。Windows 源码 Web 的 CI 基线为 DSH `0.4.0-rc.1`、Cordis `4.3.0`、Schemastery `3.21.0`、Cosmokit `1.11.0` 和 pi-ai `1.11.0`。 官方 Desktop 与开发线的复核见 [RC.1 复核记录](docs/DSH-0.4.0-RC1-FOLLOWUP.md)。
+宿主通过 `engines.dsh` 核对精确版本。各个 `dsh-*` peer 保留历史区间的上界 `<0.4.0-0`，并精确接受 `0.4.0-alpha.1`、`0.4.0-alpha.2`、`0.4.0-rc.1` 和 `0.4.1-alpha.1`。
 完整版本判定表与预发布说明见[安装 · 受支持的宿主范围](docs/README/07-安装.md)。
 
 ## 功能一览
