@@ -644,6 +644,22 @@ describe('client-reachable port binding', () => {
     await new Promise<void>(resolve => server.close(() => resolve()))
   })
 
+  it('tries the next port after five consecutive client refusals', async () => {
+    // An ephemeral range can include the entire 6665–6669 block.
+    const server = createServer()
+    let rolls = 0
+    try {
+      await listenOnClientReachablePort({
+        server,
+        clientRefuses: async () => ++rolls <= 5,
+      })
+      expect(rolls).toBe(6)
+      expect(server.listening).toBe(true)
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  })
+
   it('does not re-roll at all when the first port is accepted', async () => {
     // The common path on every platform default: one bind, one probe, no
     // warning. Guards against a re-roll that fires unconditionally.

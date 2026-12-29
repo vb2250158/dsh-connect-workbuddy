@@ -29,6 +29,7 @@
     "tests/off-thinking-card.spec.tsx",
     "tests/context-tiers.spec.tsx",
     "tests/card-credits-switch.spec.tsx",
+    "tests/issue577-compact-composer.spec.tsx",
     "tests/card-upstream-switches.spec.tsx",
     "tests/image-tool-optin.spec.ts",
     "tests/issue101-context-overflow.spec.ts",
@@ -88,6 +89,7 @@
     "tests/ledger-fetcher-stable.spec.tsx",
     "tests/issue537-readonly-probe-copy.spec.tsx",
     "tests/account-alias-ui.spec.tsx",
-    "tests/session-balance-ui.spec.tsx"
+    "tests/session-balance-ui.spec.tsx",
+    "tests/new-session-default-model.spec.tsx"
   ]
 }

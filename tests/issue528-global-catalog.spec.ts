@@ -9,6 +9,8 @@ import type { WorkBuddyCredential } from '../src/auth.ts'
  *     the ROSTER; display-name variants de-duplicate to the cheapest credits;
  *   - the legacy CLI document is a best-effort PRICE overlay so settled
  *     multipliers do not change silently;
+ *   - every explicitly enabled variant sharing a display name survives the
+ *     de-duplication, so the paid twin is not silently folded away (#564);
  *   - `X-Domain` follows the credential's own brand domain (workbuddy.ai vs
  *     codebuddy.ai), never hardcoded;
  *   - a failed desktop read degrades explicitly to the legacy merge with a
@@ -149,7 +151,7 @@ describe('desktop global catalog mode', () => {
     expect(globalDesktopCatalogUA()).toBe('WorkBuddy/9.9.9 custom/9.9.9 CLI/9.9.9')
   })
 
-  it('never withdraws a model the user is running even if it is the pricier variant', async () => {
+  it('keeps the paid variant as the sole representative when only it is enabled', async () => {
     desktopThenCli()
     const read = await new WorkBuddyUpstreamClient(undefined, {}, { globalCatalogMode: () => 'desktop' })
       .fetchModels(CREDENTIAL, undefined, ['hy4.1-flash-paid'])
@@ -187,6 +189,27 @@ describe('desktop global catalog mode', () => {
       globalDesktopCatalogUA(), 'CLI/2.63.2 CodeBuddy/2.63.2',
       'CLI/2.63.2 CodeBuddy/2.63.2', 'WorkBuddy/5.8.3',
     ])
+  })
+
+  it('keeps every explicitly enabled display-name variant (issue #564)', async () => {
+    desktopThenCli()
+    const read = await new WorkBuddyUpstreamClient(undefined, {}, { globalCatalogMode: () => 'desktop' })
+      .fetchModels(CREDENTIAL, undefined, [
+        'hy4.1-flash-free',
+        'hy4.1-flash-paid',
+        'kimi-k3.2-flash-free',
+        'kimi-k3.2-flash-paid',
+      ])
+    expect(read.models.map(m => m.id)).toEqual([
+      'hy4.1-flash-free',
+      'hy4.1-flash-paid',
+      'kimi-k3.2-flash-free',
+      'kimi-k3.2-flash-paid',
+      'deepseek-v4.1-flash',
+      'deepseek-v4.1-flash-sg',
+    ])
+    // The CLI price overlay still reaches the retained paid twin.
+    expect(read.models.find(m => m.id === 'hy4.1-flash-paid')?.creditMultiplier).toBe(0.03)
   })
 
   it('degrades explicitly to the legacy merge when the desktop read fails (429)', async () => {
@@ -313,8 +336,13 @@ describe('desktop global catalog mode', () => {
     }))
     const media = await new WorkBuddyUpstreamClient(undefined, {}, { globalCatalogMode: () => 'desktop' })
       .fetchMediaModels({ ...CREDENTIAL, domain: 'www.codebuddy.cn' })
-    expect(seen).toHaveLength(1)
+    // issue #579: CN first reads the miora capabilities, then degrades to the
+    // legacy `/v3/config` document when the stub answers without capabilities.
+    expect(seen).toHaveLength(2)
+    expect(seen[0]?.url).toBe('https://copilot.tencent.com/miora/v1/capabilities')
+    expect(seen[1]?.url).toBe('https://copilot.tencent.com/v3/config')
     expect(seen[0]?.headers['User-Agent']).toBe('WorkBuddy/5.8.3 WorkBuddy/5.8.3 CLI/2.161.0')
+    expect(seen[1]?.headers['User-Agent']).toBe('WorkBuddy/5.8.3 WorkBuddy/5.8.3 CLI/2.161.0')
     expect(media.map(m => m.id)).toEqual(['hunyuan-image-alpha', 'kling-video-v3'])
   })
 })
@@ -325,6 +353,18 @@ describe('dedupeByNameKeepingCheapest', () => {
     const b = { id: 'b', name: 'Same', contextWindow: 1, maxTokens: 1, creditMultiplier: 0.1 }
     const c = { id: 'c', name: 'Other', contextWindow: 1, maxTokens: 1 }
     expect(dedupeByNameKeepingCheapest([a, b, c]).map(m => m.id)).toEqual(['a', 'c'])
+  })
+
+  it('keeps all enabled variants but still collapses the rest to the cheapest', () => {
+    const free = { id: 'free', name: 'Same', contextWindow: 1, maxTokens: 1, creditMultiplier: 0 }
+    const paid = { id: 'paid', name: 'Same', contextWindow: 1, maxTokens: 1, creditMultiplier: 0.03 }
+    const at = { id: 'at', name: 'Other', contextWindow: 1, maxTokens: 1, creditMultiplier: 0.1 }
+    expect(dedupeByNameKeepingCheapest([free, paid, at], ['free', 'paid']).map(m => m.id))
+      .toEqual(['free', 'paid', 'at'])
+    expect(dedupeByNameKeepingCheapest([free, paid, free, paid, at], ['free', 'paid']).map(m => m.id))
+      .toEqual(['free', 'paid', 'at'])
+    expect(dedupeByNameKeepingCheapest([free, paid, at]).map(m => m.id)).toEqual(['free', 'at'])
+    expect(dedupeByNameKeepingCheapest([free, paid, at], ['paid']).map(m => m.id)).toEqual(['paid', 'at'])
   })
 })
 

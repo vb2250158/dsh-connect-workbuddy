@@ -1209,14 +1209,17 @@ describe('WorkBuddyUpstreamClient.fetchModels', () => {
     const media = await new WorkBuddyUpstreamClient(message => fallbacks.push(message))
       .fetchMediaModels(credential('www.codebuddy.cn'))
     expect(urls).toEqual([
+      // issue #579: CN media discovery reads the miora capabilities first.
+      'https://copilot.tencent.com/miora/v1/capabilities',
       'https://copilot.tencent.com/v3/config',
       'https://copilot.tencent.com/v2/enterprises/personal/models',
     ])
     // The legacy document carries no media tags in practice: the honest answer
     // is "no image model here", not an exception.
     expect(media).toEqual([])
-    expect(fallbacks).toHaveLength(1)
-    expect(fallbacks[0]).toContain('/v3/config')
+    expect(fallbacks).toHaveLength(2)
+    expect(fallbacks[0]).toContain('miora capabilities')
+    expect(fallbacks[1]).toContain('/v3/config')
   })
 
   it('reads the global MEDIA catalog on the app channel, not the product one', async () => {
@@ -1307,17 +1310,21 @@ describe('WorkBuddyUpstreamClient.fetchModels', () => {
     })
     const { models } = await new WorkBuddyUpstreamClient().fetchModels(enterprise)
     expect(models.map(model => model.id)).toEqual(['glm-5.3', 'glm-5.4'])
-    expect(seen).toHaveLength(1)
+    // `/v3/config` plus the separate enterprise-scoped custom-model read
+    // (issue #578) — both must name the same account.
+    expect(seen).toHaveLength(2)
     // The whole set, exactly as the official client sends it. A partial set is
     // not a lesser version of the fix — the next case pins the empty-uid
     // boundary, where sending only the enterprise headers answers an empty
     // roster (so the whole block is withheld instead).
-    expect(seen[0]).toMatchObject({
-      'X-User-Id': '100000000001',
-      'X-Enterprise-Id': '<enterprise-id>',
-      'X-Tenant-Id': '<enterprise-id>',
-      'X-Domain': 'www.codebuddy.cn',
-    })
+    for (const headers of seen) {
+      expect(headers).toMatchObject({
+        'X-User-Id': '100000000001',
+        'X-Enterprise-Id': '<enterprise-id>',
+        'X-Tenant-Id': '<enterprise-id>',
+        'X-Domain': 'www.codebuddy.cn',
+      })
+    }
   })
 
   it('sends the same account identity on the legacy catalog fallback', async () => {
@@ -1344,8 +1351,12 @@ describe('WorkBuddyUpstreamClient.fetchModels', () => {
       } as unknown as Response
     })
     await new WorkBuddyUpstreamClient().fetchModels(enterprise)
-    expect(seen.map(headers => headers['X-Enterprise-Id'])).toEqual(['<enterprise-id>', '<enterprise-id>'])
-    expect(seen.map(headers => headers['X-User-Id'])).toEqual(['100000000001', '100000000001'])
+    // `/v3` (failed), the legacy `/v2` fallback, and the enterprise-scoped
+    // custom-model read (issue #578) all address the same account.
+    expect(seen.map(headers => headers['X-Enterprise-Id']))
+      .toEqual(['<enterprise-id>', '<enterprise-id>', '<enterprise-id>'])
+    expect(seen.map(headers => headers['X-User-Id']))
+      .toEqual(['100000000001', '100000000001', '100000000001'])
   })
 
   it('reads the MEDIA catalog as the same account too', async () => {

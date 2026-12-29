@@ -7,8 +7,13 @@ import {
   type WorkBuddySessionAccountUnavailableReason,
   type WorkBuddyWebRegion,
 } from '../status-paths.ts'
+import { effectiveCompactComposerOf, subscribeHostCompactComposer } from './compact-composer.ts'
 import { resolveRequestUrl } from './request-url.ts'
-import { selectedProviderOf, type ModelSelectionProjectionLike } from './ComposerCreditsGate.tsx'
+import {
+  useEffectiveModelSelection,
+  type ModelSelectionProjectionLike,
+  type SessionModelFallbackSource,
+} from './session-model-selection.ts'
 import { WORKBUDDY_COMPOSER_PROVIDERS } from './ComposerCredits.tsx'
 import type { WorkBuddyCardInjected } from './WorkBuddyCard.tsx'
 import { accountDisplayLabels } from './account-labels.ts'
@@ -35,6 +40,8 @@ interface Menu {
 interface Owner {
   session: string; t: Copy; locked: boolean; dismiss(): void; reportFailure(message: string): void
   useProjection(key: 'modelSelection'): ModelSelectionProjectionLike
+  modelSelectionFallback?: SessionModelFallbackSource
+  settingsScope?: WorkBuddyCardInjected['settingsScope']
 }
 
 /**
@@ -130,11 +137,21 @@ function Chevron({ expanded }: { expanded: boolean }): ReactElement {
 }
 
 export function AccountMenu(props: Owner) {
+  const [, setRevision] = useState(0)
+  useEffect(() => {
+    const unsubscribeScope = props.settingsScope?.subscribe(() => setRevision(value => value + 1))
+    const unsubscribeHost = subscribeHostCompactComposer(() => setRevision(value => value + 1))
+    return () => { unsubscribeScope?.(); unsubscribeHost() }
+  }, [props.settingsScope])
   const projection = props.useProjection('modelSelection')
-  const provider = selectedProviderOf(projection)
-  const region = provider && WORKBUDDY_COMPOSER_PROVIDERS[provider]
-  const selected = projection?.next ?? projection?.lastUsed
-  const model = typeof selected?.model === 'string' ? selected.model : undefined
+  // Match DSH's model picker on brand-new blank ordinary sessions: when the
+  // loaded session projection has neither `next` nor `lastUsed`, fall back to
+  // the shared catalog default so the user can choose an account before
+  // switching models. Unknown projection/subagent classification stays off.
+  const selected = useEffectiveModelSelection(projection, props.session, props.modelSelectionFallback)
+  const region = selected === undefined ? undefined : WORKBUDDY_COMPOSER_PROVIDERS[selected.provider]
+  if (region !== undefined && effectiveCompactComposerOf(props.settingsScope?.getSnapshot().value, region)) return null
+  const model = selected?.model
   return region ? <AccountChoices key={props.session + region + (model ?? '')} region={region} model={model} t={props.t} owner={props} /> : null
 }
 

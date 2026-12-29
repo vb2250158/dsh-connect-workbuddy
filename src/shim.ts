@@ -26,7 +26,8 @@ import { preferredAccountName, workbuddyAccountId } from './auth.ts'
 import type { WorkBuddyCatalog } from './catalog.ts'
 import type { WorkBuddyRefusalReport } from './off-thinking.ts'
 import { usageOfChunk } from './body-report.ts'
-import { accountSessionId, attachWorkBuddyCreditSettlement, recordWorkBuddyCooldown, recordWorkBuddyCredit, WORKBUDDY_CREDIT_HEADER } from './turn-credit-capture.ts'
+import { accountSession, accountSessionId, attachWorkBuddyCreditSettlement, recordWorkBuddyCooldown, recordWorkBuddyCredit, WORKBUDDY_CREDIT_HEADER } from './turn-credit-capture.ts'
+import type { AccountSession } from './session-accounts.ts'
 import type { WorkBuddyStreamSummary, WorkBuddyUsageCounts } from './body-report.ts'
 import { hostIsLoopback, originIsLoopback } from './loopback.ts'
 import { DsmlStreamBuffer } from './dsml-recovery.ts'
@@ -226,7 +227,7 @@ export interface WorkBuddyShimOptions {
   prepareAccount?: (signal?: AbortSignal, modelId?: string) => Promise<void | number>
   onSessionServed?: (session: string, account: string) => void | Promise<void>
   /** Explicit session routes return a request-owned credential, never a store override. */
-  sessionRoute?: (id: string, model: string | undefined, signal: AbortSignal) => Promise<
+  sessionRoute?: (session: AccountSession, model: string | undefined, signal: AbortSignal) => Promise<
     { credential: WorkBuddyCredential; confirm(id: string): Promise<void> } | number | null | undefined>
   /** CN only. Absent for legacy pools; a blocked request never enters the failover loop. */
   cascadeGuard?: () => Pick<CascadeGuard, 'check' | 'enter' | 'limit' | 'finish'> | undefined
@@ -698,6 +699,23 @@ export class RecoveryStream {
   private sawResidue = false
   private sawDone = false
   /**
+   * Issue #574: a response can stream reasoning and then end with
+   * `finish_reason=stop` without ever delivering text or a tool call.
+   *
+   * The host maps `stop` to `EMPTY_RESPONSE` only when pi-ai has NO content
+   * blocks (`dsh-llm-pi-ai` `mapStopReason`). The reasoning block gives
+   * pi-ai's message `content.length === 1`, so the host reads the turn as a
+   * normal completion and never retries it. Remembering what actually
+   * reached the client lets this stream report that terminal state instead.
+   * Only delivered, non-whitespace text and delivered calls count; reasoning
+   * by itself is not a deliverable answer. Evaluation happens at the final
+   * `stop`, so a legitimate reasoning phase followed by text/tool calls is
+   * untouched.
+   */
+  private sawReasoning = false
+  private sawVisibleText = false
+  private sawToolCalls = false
+  /**
    * Set once the upstream speaks structured calls.
    *
    * Sticky for the whole response on purpose: recovering markup into a second
@@ -1078,6 +1096,7 @@ export class RecoveryStream {
     if (reasoningChars > 0) {
       this.responseReasoningFrames += 1
       this.responseReasoningChars += reasoningChars
+      this.sawReasoning = true
     }
 
     // A native call means the upstream is already speaking the protocol: stop
@@ -1096,6 +1115,7 @@ export class RecoveryStream {
       this.flushNotice()
       this.send(frame, false)
       this.wroteContent = true
+      this.sawToolCalls = true
       this.closeWindow()
       return
     }
@@ -1108,6 +1128,11 @@ export class RecoveryStream {
       // emitted first — otherwise a client that stops accumulating at
       // `finish_reason` silently loses the tail of the answer.
       if (reason !== '') this.drainBuffer()
+      if (this.reasoningOnlyStop(reason)) {
+        this.logger?.warn('dsh-connect-workbuddy: reasoning-only completion (finish_reason=stop); reporting an empty response for host retry')
+        this.emitEmptyResponseError()
+        return
+      }
       this.send(frame, reason !== '')
       return
     }
@@ -1127,6 +1152,7 @@ export class RecoveryStream {
       this.closeWindow()
       this.emitFrame(frame)
       this.wroteContent = true
+      this.noteVisibleText(content)
       return
     }
 
@@ -1146,6 +1172,7 @@ export class RecoveryStream {
       this.flushNotice()
       this.send(callsFrame(chunk, choiceRecord, outcome.calls), false)
       this.wroteContent = true
+      this.sawToolCalls = true
       this.closeWindow()
       // Any text the same chunk also carried still belongs to the client.
       if (outcome.text !== '') this.emitFrame(contentFrame(chunk, choiceRecord, outcome.text))
@@ -1163,6 +1190,7 @@ export class RecoveryStream {
       this.flushNotice()
       this.send(contentFrame(chunk, choiceRecord, outcome.text), false)
       this.wroteContent = true
+      this.noteVisibleText(outcome.text)
       this.closeWindow()
       return
     }
@@ -1210,6 +1238,7 @@ export class RecoveryStream {
     this.flushNotice()
     this.send(callsFrame(chunk, choice, flushed.calls), false)
     this.wroteContent = true
+    this.sawToolCalls = true
     this.closeWindow()
   }
 
@@ -1231,10 +1260,53 @@ export class RecoveryStream {
       this.flushNotice()
       this.send(frame, false)
       this.wroteContent = true
+      this.sawVisibleText = true
       this.closeWindow()
       return
     }
     this.send(frame, false)
+  }
+
+  /** Record text delivered to the client; whitespace is not a visible answer. */
+  private noteVisibleText(text: string): void {
+    if (text.trim() !== '') this.sawVisibleText = true
+  }
+
+  /**
+   * Issue #574: true when the upstream's final message contains reasoning and
+   * has terminated normally without ever delivering a visible text fragment or
+   * a tool call. The host's own `mapStopReason` treats a stopped response with
+   * no content blocks as `EMPTY_RESPONSE`; this is the reasoning-block case
+   * that check misses. Refused DSML markup is left to the existing residue
+   * retry, which owns that turn.
+   */
+  private reasoningOnlyStop(reason: string): boolean {
+    return reason === 'stop'
+      && this.sawReasoning
+      && !this.sawVisibleText
+      && !this.sawToolCalls
+      && !this.sawResidue
+  }
+
+  /**
+   * Report the turn as an empty response through pi-ai's SSE error path.
+   *
+   * A plain `finish_reason=stop` would make the host complete the turn and
+   * never retry. An SSE `error` object makes the OpenAI SDK throw, pi-ai mark
+   * the stream as an error, and `dsh-llm-pi-ai` classify this exact wording as
+   * `EMPTY_RESPONSE`, which is in the host's default retry set. The reasoning
+   * frames stay streamed as they arrived; only the terminal stop is replaced.
+   */
+  private emitEmptyResponseError(): void {
+    const payload = {
+      error: {
+        message: 'Provider returned an empty response (reasoning only, finish_reason=stop)',
+        type: 'empty_response',
+      },
+    }
+    // Nothing else from this attempt may follow its terminal error frame.
+    this.discard()
+    this.emitFrame(`data: ${JSON.stringify(payload)}\n\n`)
   }
 
   /** Queue a frame while the window is open, or write it once it has closed. */
@@ -1616,12 +1688,15 @@ function contentFrame(
  * How many times the listener re-rolls its port before accepting one the client
  * refuses.
  *
+ * A sequential allocator can hand out all five ports from 6665 through 6669,
+ * each refused by fetch. Allow the next bind before falling back.
+ *
  * Bounded on purpose: a machine whose whole dynamic range is refused would
  * otherwise re-roll forever, and a shim on a refused port still fails in ONE
  * region-scoped way — while no shim at all takes that region down outright.
  * Availability wins over tidiness.
  */
-export const PORT_ROLL_LIMIT = 5
+export const PORT_ROLL_LIMIT = 6
 
 /**
  * Whether this runtime's `fetch` refuses `port` WITHOUT ever connecting.
@@ -2085,7 +2160,9 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
     if (hold !== undefined) return writeCascadePause(req, res, { until: await retryAt(hold) })
     // A deadline is a routing decision, not a selection error. Never fall back
     // to the saved credential when every candidate is known to be cooling.
-    const session = accountSessionId(req.headers[WORKBUDDY_CREDIT_HEADER])
+    const sessionId = accountSessionId(req.headers[WORKBUDDY_CREDIT_HEADER])
+    const session = accountSession(req.headers[WORKBUDDY_CREDIT_HEADER])
+      ?? (sessionId === undefined ? undefined : { id: sessionId })
     const route = session && options.sessionRoute
       ? await options.sessionRoute(session, requestModelId, controller.signal).catch(() => null)
       : undefined
@@ -2998,7 +3075,7 @@ export function createWorkBuddyShim(options: WorkBuddyShimOptions): WorkBuddyShi
       if (controller.signal.aborted) return
       const actual = workbuddyAccountId(target)
       try {
-        if (session) await options.onSessionServed?.(session, actual)
+        if (session) await options.onSessionServed?.(session.id, actual)
         await route?.confirm(actual)
       } catch {
         logger?.warn('dsh-connect-workbuddy: could not persist session affinity')

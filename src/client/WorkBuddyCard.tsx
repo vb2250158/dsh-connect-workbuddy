@@ -35,6 +35,7 @@ import {
   nextRegionCnBase,
   nextRegionCreditLedger,
   nextRegionCreditPosition,
+  nextRegionCompactComposer,
   nextRegionCreditsShown,
   nextRegionNewModelsShown,
   nextRegionMultiplierRefresh,
@@ -43,6 +44,7 @@ import {
   nextRegionPreferredVideoModels,
   nextRegionVideoToolEnabled,
   regionCnBaseOf,
+  regionCompactComposerOf,
   regionCreditsShownOf,
   regionNewModelsShownOf,
   regionMultiplierRefreshOf,
@@ -85,13 +87,14 @@ import type {
   WorkBuddyWebSearchPath,
   WorkBuddyWebUsage,
 } from '../status-paths.ts'
-import { channelRejectContinueOf, cliBridgeEffortOf, cliBridgeEnabledOf, cliBridgeModelOf, cliBridgeRegionOrderOf, extraInjectedPrefixesOf, isFileContentionWriteError, sessionTitleOf, sidebarPanelEnabledOf, upstreamSwitchOf, writeAccountSlot, writeCliBridgeEnabled, writeCliBridgeEffort, writeCliBridgeModel, writeCliBridgeRegionOrder, writeRegionCnBase, writeRegionCreditLedger, writeRegionCreditPosition, writeRegionCreditsShown, writeRegionMultiplierRefresh, writeRegionNewModelsShown, writeRegionEnabled, writeRegionImageToolEnabled, writeRegionPreferredImageModel, writeRegionPreferredVideoModels, writeRegionVideoToolEnabled, writeRegionModels, writeSidebarPanelEnabled, webSearchEnabledOf, writeWebSearchEnabled, writePollIntervalMs, pollIntervalMsOf, writeUpstreamSwitch } from './account-selection.ts'
+import { channelRejectContinueOf, cliBridgeEffortOf, cliBridgeEnabledOf, cliBridgeModelOf, cliBridgeRegionOrderOf, extraInjectedPrefixesOf, isFileContentionWriteError, sessionTitleOf, sidebarPanelEnabledOf, upstreamSwitchOf, writeAccountSlot, writeCliBridgeEnabled, writeCliBridgeEffort, writeCliBridgeModel, writeCliBridgeRegionOrder, writeRegionCnBase, writeRegionCompactComposer, writeRegionCreditLedger, writeRegionCreditPosition, writeRegionCreditsShown, writeRegionMultiplierRefresh, writeRegionNewModelsShown, writeRegionEnabled, writeRegionImageToolEnabled, writeRegionPreferredImageModel, writeRegionPreferredVideoModels, writeRegionVideoToolEnabled, writeRegionModels, writeSidebarPanelEnabled, webSearchEnabledOf, writeWebSearchEnabled, writePollIntervalMs, pollIntervalMsOf, writeUpstreamSwitch } from './account-selection.ts'
 import { resolveCnGateway } from '../cn-gateway.ts'
 // The watermark-free model id is shared with the tool on purpose: if the picker
 // and the tool disagreed about which id means "no watermark", the card would
 // offer a choice the tool then silently ignores (issue #241).
 import { IMAGE_MODEL_NO_WATERMARK } from '../image-gen.ts'
 import { setSidebarPanelWanted } from './panel-switch.ts'
+import { hostCompactComposerOf, observeHostCompactComposer, setHostCompactComposer } from './compact-composer.ts'
 import { AccountPool } from './AccountPool.tsx'
 import { DeviceSdkPanel } from './DeviceSdkPanel.tsx'
 import { WorkBuddyLedgerPanel } from './WorkBuddyLedgerPanel.tsx'
@@ -269,13 +272,26 @@ function readMediaRoster(value: unknown): readonly WorkBuddyWebMediaModel[] | un
   if (!Array.isArray(models)) return undefined
   const rows: WorkBuddyWebMediaModel[] = []
   for (const entry of models as readonly unknown[]) {
-    const record = entry as { id?: unknown, name?: unknown, tags?: unknown } | null
+    const record = entry as {
+      id?: unknown
+      name?: unknown
+      tags?: unknown
+      image?: { api?: unknown } | null
+    } | null
     if (record === null || typeof record !== 'object') continue
     if (typeof record.id !== 'string' || record.id === '') continue
     const tags = Array.isArray(record.tags)
       ? (record.tags as readonly unknown[]).filter((tag): tag is string => typeof tag === 'string')
       : []
-    rows.push({ id: record.id, name: typeof record.name === 'string' ? record.name : record.id, tags })
+    const imageApi = record.image?.api === 'miora'
+      ? 'miora'
+      : record.image?.api === 'legacy' ? 'legacy' : undefined
+    rows.push({
+      id: record.id,
+      name: typeof record.name === 'string' ? record.name : record.id,
+      tags,
+      ...(imageApi === undefined ? {} : { imageApi }),
+    })
   }
   return rows
 }
@@ -991,6 +1007,8 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
    * stay serialized against the SAVE writers.
    */
   const [togglingNewModels, setTogglingNewModels] = useState<WorkBuddyWebRegion | undefined>(undefined)
+  /** Region whose original-composer preference is being written. */
+  const [togglingCompactComposer, setTogglingCompactComposer] = useState<WorkBuddyWebRegion | undefined>(undefined)
   /**
    * Which video-model pin is being written right now: the tag string, or
    * undefined.
@@ -1205,6 +1223,7 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
       const usage = value as WorkBuddyWebUsage
       // Superseded while in flight: applying now would clobber a newer snapshot.
       if (stale()) return undefined
+      observeHostCompactComposer(region, usage.status === 'error' ? undefined : usage.compactComposer)
       if (mounted.current && signal?.aborted !== true) {
         // A read that landed proves the gate is no longer refusing this card.
         setGateRefused(undefined)
@@ -1287,6 +1306,7 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
       if (usage === undefined) return
       // Superseded while in flight: a newer request owns this region now.
       if (stale()) return
+      observeHostCompactComposer(region, usage.status === 'error' ? undefined : usage.compactComposer)
       if (!mounted.current || signal?.aborted === true) return
       setStatusByRegion(prev => {
         const previous = prev[region]
@@ -1620,6 +1640,15 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
     return regionCreditsShownOf(settingsScope?.getSnapshot().value, item)
   }
 
+  /** Verified Host cache first, usage document second, settings mirror last. */
+  const compactComposerOn = (item: WorkBuddyWebRegion): boolean => {
+    const cached = hostCompactComposerOf(item)
+    if (typeof cached === 'boolean') return cached
+    const usage = statusByRegion[item] as { compactComposer?: unknown } | undefined
+    if (typeof usage?.compactComposer === 'boolean') return usage.compactComposer
+    return regionCompactComposerOf(settingsScope?.getSnapshot().value, item)
+  }
+
   /**
    * Whether this region's composer pill may show its "· N 新模型" segment.
    *
@@ -1828,6 +1857,29 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
       if (mounted.current) setAccountError(error instanceof Error ? error.message : t('row.requestFailed'))
     } finally {
       if (mounted.current) setTogglingNewModels(undefined)
+    }
+  }
+
+  const toggleCompactComposer = async (item: WorkBuddyWebRegion, compact: boolean): Promise<void> => {
+    if (settingsScope === undefined) return
+    setTogglingCompactComposer(item)
+    try {
+      const regions = nextRegionCompactComposer(settingsScope.getSnapshot().value, item, compact) as Record<string, unknown>
+      const slot = regions[item]
+      await writeRegionCompactComposer(
+        settingsScope,
+        item,
+        compact,
+        typeof slot === 'object' && slot !== null ? slot as Record<string, unknown> : {},
+      )
+      // The write is verified. Publish it before the background re-read so a
+      // failed refresh cannot leave the old Host cache outranking the new value.
+      setHostCompactComposer(item, compact)
+      await refreshUsage(item)
+    } catch (error: unknown) {
+      if (mounted.current) setAccountError(error instanceof Error ? error.message : t('row.requestFailed'))
+    } finally {
+      if (mounted.current) setTogglingCompactComposer(undefined)
     }
   }
 
@@ -3576,13 +3628,16 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
     ? null
     : (() => {
         const picked = preferredImageModelOf(activeRegion)
+        // 国内区新任务接口（issue #579）的目录本身就会下发自带无水印的模型；
+        // 旧接口的 v3.0 路由已经 14401，不能再把这个失效选项塞到新目录后面。
+        const usesMioraCatalog = activeMedia.some(model => model.imageApi === 'miora')
         const options: { readonly id: string, readonly name: string }[] = [
           // The catalog's own text-to-image entries first, in catalog order.
           ...activeMedia
             .filter(model => model.tags.includes('text-to-image'))
             .map(model => ({ id: model.id, name: model.name })),
           // Then the watermark-free one, unless the catalog already lists it.
-          ...activeMedia.some(model => model.id === IMAGE_MODEL_NO_WATERMARK)
+          ...usesMioraCatalog || activeMedia.some(model => model.id === IMAGE_MODEL_NO_WATERMARK)
             ? []
             : [{ id: IMAGE_MODEL_NO_WATERMARK, name: t('row.imageModelWatermarkFree') }],
         ]
@@ -4201,6 +4256,24 @@ function WorkBuddyCardBody({ t, settingsScope, view, surface, backToConversation
           under it. */}
       {videoModelPreference}
       {mediaModelsPreference}
+      <label
+        className="dsm-workbuddy-pref"
+        title={t('row.compactComposerHint')}
+      >
+        <input
+          type="checkbox"
+          className="dsm-workbuddy-compact-composer-check"
+          checked={activeRegionOn ? compactComposerOn(activeRegion) : false}
+          disabled={!activeRegionOn || togglingCompactComposer === activeRegion || !canWrite || saving || poolBusy}
+          onChange={(event: { target: { checked: boolean } }) => {
+            void toggleCompactComposer(activeRegion, event.target.checked)
+          }}
+        />
+        <span className="dsm-workbuddy-pref-copy">
+          <span className="dsm-workbuddy-pref-label">{t('row.compactComposer')}</span>
+          <span className="dsm-workbuddy-pref-hint">{t('row.compactComposerHintInline')}</span>
+        </span>
+      </label>
       <label
         className="dsm-workbuddy-pref"
         title={activeRegion === 'cn' ? t('row.showCreditsCnHint') : t('row.showCreditsGlobalHint')}

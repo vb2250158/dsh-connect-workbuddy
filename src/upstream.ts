@@ -55,11 +55,30 @@ import {
   buildEditBody,
   buildImageBody,
   describeImageFailure,
+  parseImageDataUrl,
   parseImageResponse,
   selectMediaModels,
+  type WorkBuddyImageApi,
   type WorkBuddyImageOutcome,
   type WorkBuddyMediaModel,
 } from './image-gen.ts'
+import {
+  MIORA_API_PREFIX,
+  MIORA_CAPABILITIES_PATH,
+  MIORA_TASKS_PATH,
+  MIORA_TASK_BATCH_GET_PATH,
+  MIORA_TASKS_PREFIX,
+  MIORA_UPLOADS_PATH,
+  buildMioraTaskBody,
+  describeMioraFailure,
+  describeMioraTaskFailure,
+  isMioraTerminalStatus,
+  parseMioraImageModels,
+  parseMioraSubmittedTask,
+  parseMioraTaskList,
+  parseMioraUpload,
+  type MioraTaskState,
+} from './image-miora.ts'
 import {
   VIDEO_GENERATIONS_PATH,
   VIDEO_TASKS_PATH,
@@ -986,6 +1005,25 @@ function sleepForPoll(ms: number, signal: AbortSignal, taskId: string): Promise<
     const onAbort = (): void => {
       clearTimeout(timer)
       reject(new WorkBuddyVideoError(`workbuddy video: 轮询被取消或超时（task ${taskId}）。`, 'POLL_TIMEOUT'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+/** miora 任务轮询的等待；abort 时抛 CANCELLED，由调用方先取消任务再上抛。 */
+function sleepForMiora(ms: number, signal: AbortSignal, taskId: string): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new WorkBuddyImageError(`workbuddy image: 生图任务已取消（task ${taskId}）。`, 'CANCELLED'))
+      return
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      reject(new WorkBuddyImageError(`workbuddy image: 生图任务已取消（task ${taskId}）。`, 'CANCELLED'))
     }
     signal.addEventListener('abort', onAbort, { once: true })
   })
@@ -6157,15 +6195,26 @@ export function selectCliModels(
 }
 
 /**
- * De-duplicate a roster by display name, keeping the cheapest variant.
+ * De-duplicate a roster by display name, keeping the cheapest variant unless
+ * the user explicitly enabled several variants of that name.
  *
  * The WorkBuddy AI 5.13.4 client does exactly this on `agents[cli].models`:
  * variants such as `hy4.1-flash-paid` / `hy4.1-flash-free` or
  * `kimi-k3.2-flash-paid` / `kimi-k3.2-flash` share a display name, and the
  * client shows one row with the lower `credits` multiplier (issue #528).
+ * Keeping that default is intentional: it mirrors the desktop client and
+ * avoids turning every free/paid pair into two picker rows for users who never
+ * asked for both.
  *
- * If the user enabled models in a name group, retain all of those IDs (issue
- * #32). Other groups collapse to the cheapest variant, keeping the first on ties.
+ * `keepIds` (issue #32: never withdraw a model the user is running) is the
+ * exception. Every explicitly enabled variant in a name group survives, in
+ * upstream order; when none are enabled, the group still collapses to the
+ * cheapest. Issue #564 is why this is not a single-winner contest: a user who
+ * has both `hy4.1-flash-free` and `hy4.1-flash-paid` enabled loses the paid
+ * row to the cheaper free twin, removing the credit-backed fallback exactly
+ * when the free quota runs out. When only one variant is kept, it stays the
+ * group's sole representative as before. Ties keep the first occurrence, so
+ * the upstream's ordering is preserved for equal-price variants.
  */
 export function dedupeByNameKeepingCheapest(
   models: readonly WorkBuddyUpstreamModel[],
@@ -6692,6 +6741,15 @@ export class WorkBuddyUpstreamClient {
    * reported when it fires, because a roster that silently differs from the
    * app's is exactly the bug this ordering exists to fix.
    *
+   * On BOTH CN paths (the modern document and the legacy fallback), an account
+   * carrying `enterpriseId` also merges the enterprise-scoped custom models
+   * from `/console/enterprises/<enterpriseId>/config/models` (issue #578).
+   * Those rows are not in any product document the plugin reads: the desktop
+   * app merges them client-side. The extra read is best-effort and silent —
+   * an absent id, a transport failure, a non-zero envelope, a malformed
+   * payload or an empty array leaves the main roster untouched. The global
+   * branch never makes this call.
+   *
    * No user-side toggle is involved: the region comes from the credential's
    * `domain`.
    *
@@ -6873,6 +6931,63 @@ export class WorkBuddyUpstreamClient {
       }
       return { models: mergeModelRosters(cliRoster, appRoster) }
     }
+    /**
+     * Read the CN enterprise account's custom models (issue #578).
+     *
+     * `/v3/config` and the personal `/v2` directory both answer personal
+     * rosters for an enterprise account; the `custom:*` rows are published only
+     * by the enterprise-scoped console endpoint. Their entries use the same
+     * shape `parseUpstreamModel` already reads (`maxInputTokens`,
+     * `maxOutputTokens`, `reasoning`, `supportsImages`, …), so no separate
+     * parser is needed.
+     *
+     * Best-effort by construction: a missing/empty enterprise id, a transport
+     * error, a non-2xx response, a non-zero envelope or an empty/invalid payload
+     * all resolve to `[]` and never fail the main catalog read. The URL keeps
+     * the credential's gateway override (`billingBase`) and encodes the id.
+     * This helper is only called from the CN branch.
+     */
+    const fetchEnterpriseCustomModels = async (
+      target: WorkBuddyCredential,
+      requestTimeout: AbortSignal,
+    ): Promise<readonly WorkBuddyUpstreamModel[]> => {
+      const enterpriseId = typeof target.enterpriseId === 'string' ? target.enterpriseId : ''
+      if (enterpriseId === '') return []
+      try {
+        const origin = originReferer(target)
+        const response = await fetch(
+          `${billingBase(target, this.cnBaseOf())}/console/enterprises/${encodeURIComponent(enterpriseId)}/config/models`,
+          {
+            headers: {
+              'Authorization': `Bearer ${target.accessToken}`,
+              'Accept': 'application/json, text/plain, */*',
+              'Origin': origin,
+              'Referer': `${origin}/`,
+              'User-Agent': PRODUCT_UA,
+              'X-Requested-With': 'XMLHttpRequest',
+              'X-Request-ID': randomBytes(16).toString('hex'),
+              ...catalogIdentityHeaders(target),
+            },
+            signal: requestTimeout,
+          },
+        )
+        if (!response.ok) return []
+        const envelope = await this.readEnvelopeFor(response, target)
+        if (envelope.code !== 0) return []
+        const payload = envelope.data
+        const entries = Array.isArray(payload)
+          ? payload
+          : typeof payload === 'object' && payload !== null
+            && Array.isArray((payload as Record<string, unknown>)['models'])
+            ? (payload as Record<string, unknown>)['models'] as unknown[]
+            : []
+        return entries
+          .map(entry => parseUpstreamModel(entry))
+          .filter((model): model is WorkBuddyUpstreamModel => model !== undefined)
+      } catch {
+        return []
+      }
+    }
     const readCatalog = async (path: string): Promise<readonly WorkBuddyUpstreamModel[]> => {
       const response = await fetch(`${chatBase(credential, this.cnBaseOf())}${path}`, {
         headers: {
@@ -6892,7 +7007,21 @@ export class WorkBuddyUpstreamClient {
       const data = typeof envelope.data === 'object' && envelope.data !== null
         ? envelope.data as Record<string, unknown>
         : {}
-      return withPromos(selectCliModels(data['models'], data['agents'], keepModelIds), data)
+      const roster = withPromos(selectCliModels(data['models'], data['agents'], keepModelIds), data)
+      // Enterprise custom models live in a SEPARATE enterprise-scoped read:
+      // neither `/v3/config` nor the personal `/v2` document publishes them
+      // (issue #578). Merging here covers both CN paths, including the legacy
+      // fallback taken when `/v3/config` fails.
+      const enterpriseModels = await fetchEnterpriseCustomModels(credential, timeout)
+      if (enterpriseModels.length === 0) return roster
+      const known = new Set(roster.map(model => model.id))
+      const merged = [...roster]
+      for (const model of enterpriseModels) {
+        if (known.has(model.id)) continue
+        known.add(model.id)
+        merged.push(model)
+      }
+      return merged
     }
     try {
       return { models: await readCatalog(GLOBAL_CONFIG_PATH) }
@@ -7017,38 +7146,112 @@ export class WorkBuddyUpstreamClient {
         : {}
       return selectMediaModels(data['models'], MEDIA_TAGS)
     }
+    const readLegacyMedia = async (): Promise<readonly WorkBuddyMediaModel[]> => {
+      try {
+        return await readMedia(GLOBAL_CONFIG_PATH)
+      } catch (error: unknown) {
+        // The legacy CN directory is a strict subset with no media tags in practice,
+        // so it usually answers an EMPTY list — which is the honest answer ("this
+        // gateway publishes no image model") rather than an exception the tool
+        // would report as a broken feature. A transport failure on both paths still
+        // propagates. The global gateway DOES publish one (measured 2026-10-25,
+        // `hy-image-3.5`), so this fallback is a CN-only compatibility path, not a
+        // statement about what media models exist where.
+        if (regionOf(credential.domain) === 'global') throw error
+        this.onFallback?.(
+          `CN media catalog ${GLOBAL_CONFIG_PATH} failed; falling back to ${MODELS_CATALOG_PATH}: `
+          + (error instanceof Error ? error.message : String(error)),
+        )
+        return await readMedia(MODELS_CATALOG_PATH)
+      }
+    }
+    if (regionOf(credential.domain) === 'global') return await readLegacyMedia()
+    // 国内区（issue #579）：官方桌面端已把生图切到 `/miora/v1/capabilities`，
+    // `/v3/config` 只下发旧的 alpha；新模型与无水印模型只在 capabilities 里。
+    // 读不到或读到空目录都退回旧目录，绝不让一次只读探针的抖动把生图功能整块拿掉。
     try {
-      return await readMedia(GLOBAL_CONFIG_PATH)
-    } catch (error: unknown) {
-      // The legacy CN directory is a strict subset with no media tags in practice,
-      // so it usually answers an EMPTY list — which is the honest answer ("this
-      // gateway publishes no image model") rather than an exception the tool
-      // would report as a broken feature. A transport failure on both paths still
-      // propagates. The global gateway DOES publish one (measured 2026-10-25,
-      // `hy-image-3.5`), so this fallback is a CN-only compatibility path, not a
-      // statement about what media models exist where.
-      if (regionOf(credential.domain) === 'global') throw error
+      const response = await fetch(
+        `${chatBase(credential, this.cnBaseOf())}${MIORA_API_PREFIX}${MIORA_CAPABILITIES_PATH}`,
+        {
+          headers: {
+            'Authorization': `Bearer ${credential.accessToken}`,
+            'Accept': 'application/json',
+            'Origin': originReferer(credential),
+            'Referer': `${originReferer(credential)}/`,
+            'User-Agent': mediaChannelUA,
+            // 能力目录也按账号作答，沿用旧目录读的账号身份头。
+            ...catalogIdentityHeaders(credential),
+          },
+          signal: signal ?? AbortSignal.timeout(JSON_TIMEOUT_MS),
+        },
+      )
+      const text = await response.text()
+      if (!response.ok) throw describeMioraFailure(response.status, text)
+      let payload: unknown
+      try {
+        payload = JSON.parse(text) as unknown
+      } catch {
+        throw new WorkBuddyImageError(
+          `workbuddy image: miora capabilities 返回的不是 JSON（HTTP ${response.status}）: ${text.slice(0, 200)}`,
+          'UPSTREAM',
+        )
+      }
+      const envelope = typeof payload === 'object' && payload !== null
+        ? payload as Record<string, unknown>
+        : undefined
+      if (typeof envelope?.['code'] === 'number' && envelope['code'] !== 0) {
+        throw describeMioraFailure(response.status, text)
+      }
+      const models = parseMioraImageModels(payload)
+      if (models.length > 0) return models
       this.onFallback?.(
-        `CN media catalog ${GLOBAL_CONFIG_PATH} failed; falling back to ${MODELS_CATALOG_PATH}: `
+        'CN miora capabilities returned no image.generate models; falling back to legacy media catalog',
+      )
+    } catch (error: unknown) {
+      this.onFallback?.(
+        'CN miora capabilities failed; falling back to legacy media catalog: '
         + (error instanceof Error ? error.message : String(error)),
       )
-      return await readMedia(MODELS_CATALOG_PATH)
     }
+    return await readLegacyMedia()
   }
 
   /**
    * 发一次文生图请求。
    *
-   * 端点、请求体、响应解析全部照抄官方 CLI 的 ImageService（见 `image-gen.ts`
-   * 的模块注释）。产物是 24 小时有效的 COS 签名 URL；实扣积分随区与模型不同
-   * （国内区 `hunyuan-image-alpha` 5.71、国际区 `hy-image-3.5` 0.03），
-   * 只在响应的 `data.usage.credit` 里给出，调用方按实际值回报。
-   *
-   * 失败分两层：HTTP 非 2xx 交给 {@link describeImageFailure} 翻成带 code 的
-   * 错误（401/403 提示重新登录、404 提示该区没有生图路由、429 提示限流）；
-   * HTTP 200 但信封 `code !== 0` 由 {@link parseImageResponse} 处理。
+   * 国内区模型来自 `/miora/v1/capabilities`（`request.api === 'miora'`）时走
+   * 官方任务链路；旧调用方没有 api 提示，仍走 `/v2/images/generations`。
+   * miora 路由明确缺失（404/405/14401）时回退旧接口一次，回退结果或错误原样
+   * 返回/上抛；鉴权、限流、额度耗尽不回退（那会把同一次账单打两遍）。
+   * 国际区保持旧路径。
    */
   async generateImage(
+    credential: WorkBuddyCredential,
+    request: {
+      readonly model: string
+      readonly prompt: string
+      readonly size?: string
+      readonly api?: WorkBuddyImageApi
+      readonly resolution?: string
+      readonly aspectRatio?: string
+      readonly footnote?: string
+    },
+    signal?: AbortSignal,
+  ): Promise<WorkBuddyImageOutcome> {
+    if (regionOf(credential.domain) === 'cn' && request.api === 'miora') {
+      return await this.runMioraImage(
+        credential,
+        request,
+        undefined,
+        signal,
+        () => this.generateLegacyImage(credential, request, signal),
+      )
+    }
+    return await this.generateLegacyImage(credential, request, signal)
+  }
+
+  /** 旧生图端点（官方 CLI ImageService 的 `/v2/images/generations`）。 */
+  private async generateLegacyImage(
     credential: WorkBuddyCredential,
     request: { readonly model: string; readonly prompt: string; readonly size?: string },
     signal?: AbortSignal,
@@ -7076,13 +7279,9 @@ export class WorkBuddyUpstreamClient {
   /**
    * 发一次改图请求（`image-to-image`）。
    *
-   * 端点换成官方 CLI `ImageService.editImage` 用的 `/v2/images/edits`，请求体是
-   * 生图那一套 + `image`（**必须是 data URL 字符串数组**）+ 可选 `input_fidelity`。
-   * 2026-10-25 国际区实测：`hy-image-3.5` + 一张 712×962 的截图 → 200、code 0、
-   * 一张 COS 签名 URL、`credit 0.03`。
-   *
-   * `image` 的形态由调用方（工具层）负责规整成 data URL——这一层只发请求、
-   * 不碰文件系统，和 {@link generateImage} 的分工保持一致。
+   * 国内区 miora 模型先把 data URL 参考图上传拿 `file_key`，再作为
+   * `params.references` 提交任务；旧模型仍走 `/v2/images/edits`。其他契约同
+   * {@link generateImage}。
    */
   async editImage(
     credential: WorkBuddyCredential,
@@ -7092,6 +7291,10 @@ export class WorkBuddyUpstreamClient {
       readonly size?: string
       readonly image: readonly string[]
       readonly inputFidelity?: string
+      readonly api?: WorkBuddyImageApi
+      readonly resolution?: string
+      readonly aspectRatio?: string
+      readonly footnote?: string
     },
     signal?: AbortSignal,
   ): Promise<WorkBuddyImageOutcome> {
@@ -7103,6 +7306,30 @@ export class WorkBuddyUpstreamClient {
         'INVALID_ARGS',
       )
     }
+    if (regionOf(credential.domain) === 'cn' && request.api === 'miora') {
+      return await this.runMioraImage(
+        credential,
+        request,
+        request.image,
+        signal,
+        () => this.editLegacyImage(credential, request, signal),
+      )
+    }
+    return await this.editLegacyImage(credential, request, signal)
+  }
+
+  /** 旧改图端点（`/v2/images/edits`）。 */
+  private async editLegacyImage(
+    credential: WorkBuddyCredential,
+    request: {
+      readonly model: string
+      readonly prompt: string
+      readonly size?: string
+      readonly image: readonly string[]
+      readonly inputFidelity?: string
+    },
+    signal?: AbortSignal,
+  ): Promise<WorkBuddyImageOutcome> {
     const response = await fetch(`${chatBase(credential, this.cnBaseOf())}${IMAGE_EDITS_PATH}`, {
       method: 'POST',
       headers: imageHeaders(credential, await this.wireIdentity(credential)),
@@ -7121,6 +7348,282 @@ export class WorkBuddyUpstreamClient {
       )
     }
     return parseImageResponse(payload)
+  }
+
+  /**
+   * 国内区 `/miora/v1` 的完整一次生图/改图：上传参考图 → 提交任务 → 轮询
+   * `batch-get` 到终态；取消/超时时尽力调 `/tasks/{id}/cancel`。
+   */
+  private async runMioraImage(
+    credential: WorkBuddyCredential,
+    request: {
+      readonly model: string
+      readonly prompt: string
+      readonly size?: string
+      readonly resolution?: string
+      readonly aspectRatio?: string
+      readonly footnote?: string
+    },
+    images: readonly string[] | undefined,
+    signal: AbortSignal | undefined,
+    legacy: () => Promise<WorkBuddyImageOutcome>,
+  ): Promise<WorkBuddyImageOutcome> {
+    // 一旦 POST /tasks 返回了 task_id，任务就已经在上游创建；此后轮询阶段的
+    // 404/14401 只说明查询路由不可用，任务本身可能已在跑或已扣费。此时再回退
+    // 旧 /v2/images 会重新建一次任务、二次扣费，所以回退只允许发生在提交之前。
+    let submitted = false
+    try {
+      return await this.mioraImage(
+        credential,
+        request,
+        images,
+        signal,
+        () => { submitted = true },
+      )
+    } catch (error: unknown) {
+      // 只在任务尚未提交、路由明确不存在时回退旧接口（见 generateImage 注释）。
+      if (!submitted && error instanceof WorkBuddyImageError && error.code === 'NO_ROUTE') {
+        this.onFallback?.(
+          `CN miora image route unavailable; falling back to legacy image endpoint: ${error.message}`,
+        )
+        return await legacy()
+      }
+      throw error
+    }
+  }
+
+  private async mioraImage(
+    credential: WorkBuddyCredential,
+    request: {
+      readonly model: string
+      readonly prompt: string
+      readonly size?: string
+      readonly resolution?: string
+      readonly aspectRatio?: string
+      readonly footnote?: string
+    },
+    images: readonly string[] | undefined,
+    signal: AbortSignal | undefined,
+    onSubmitted: () => void,
+  ): Promise<WorkBuddyImageOutcome> {
+    const startedAt = Date.now()
+    const timeoutSignal = AbortSignal.timeout(IMAGE_TIMEOUT_MS)
+    const combined = signal === undefined ? timeoutSignal : AbortSignal.any([signal, timeoutSignal])
+    const cancelled = (taskId?: string): WorkBuddyImageError => new WorkBuddyImageError(
+      'workbuddy image: 生图任务已取消或超时'
+      + (taskId === undefined ? '' : `（task ${taskId}；任务可能已扣费）`) + '。',
+      'CANCELLED',
+    )
+    const references: { readonly file_key: string }[] = []
+    try {
+      for (const image of images ?? []) {
+        if (combined.aborted) throw cancelled()
+        references.push({ file_key: await this.mioraUploadImage(credential, image, combined) })
+      }
+    } catch (error: unknown) {
+      if (combined.aborted) throw cancelled()
+      if (error instanceof WorkBuddyImageError) throw error
+      throw new WorkBuddyImageError(
+        `workbuddy image: 上传参考图失败：${error instanceof Error ? error.message : String(error)}`,
+        'UPSTREAM',
+      )
+    }
+    if (combined.aborted) throw cancelled()
+    const body = buildMioraTaskBody({
+      model: request.model,
+      prompt: request.prompt,
+      ...(request.size === undefined ? {} : { size: request.size }),
+      ...(request.resolution === undefined ? {} : { resolution: request.resolution }),
+      ...(request.aspectRatio === undefined ? {} : { aspectRatio: request.aspectRatio }),
+      ...(references.length === 0 ? {} : { references }),
+      ...(request.footnote === undefined ? {} : { footnote: request.footnote }),
+    })
+    const idempotencyKey = `image-${createHash('sha256')
+      .update(`${randomUUID()}:${startedAt}`)
+      .digest('hex')
+      .slice(0, 40)}`
+    let state: MioraTaskState
+    try {
+      const payload = await this.mioraCall(
+        credential,
+        'POST',
+        MIORA_TASKS_PATH,
+        body,
+        combined,
+        { 'Idempotency-Key': idempotencyKey },
+      )
+      state = parseMioraSubmittedTask(payload)
+      onSubmitted()
+    } catch (error: unknown) {
+      if (combined.aborted) throw cancelled()
+      throw error
+    }
+    while (!isMioraTerminalStatus(state.status)) {
+      if (combined.aborted || Date.now() - startedAt > IMAGE_TIMEOUT_MS) {
+        await this.cancelMioraTask(credential, state.taskId)
+        throw cancelled(state.taskId)
+      }
+      const delay = Math.min(10_000, Math.max(50, state.nextPollAfterMs ?? 2_000))
+      try {
+        await sleepForMiora(delay, combined, state.taskId)
+      } catch (error: unknown) {
+        await this.cancelMioraTask(credential, state.taskId)
+        if (error instanceof WorkBuddyImageError) throw error
+        throw cancelled(state.taskId)
+      }
+      if (combined.aborted) {
+        await this.cancelMioraTask(credential, state.taskId)
+        throw cancelled(state.taskId)
+      }
+      let listPayload: unknown
+      try {
+        listPayload = await this.mioraCall(
+          credential,
+          'POST',
+          MIORA_TASK_BATCH_GET_PATH,
+          { task_ids: [state.taskId] },
+          combined,
+        )
+      } catch (error: unknown) {
+        if (combined.aborted) {
+          await this.cancelMioraTask(credential, state.taskId)
+          throw cancelled(state.taskId)
+        }
+        // 任务已提交：轮询路由缺失时尽力取消这个任务，既不重新提交，也不让
+        // 它在后台继续跑到计费。取消失败只记日志，原始错误原样上抛。
+        if (error instanceof WorkBuddyImageError && error.code === 'NO_ROUTE') {
+          await this.cancelMioraTask(credential, state.taskId)
+        }
+        throw error
+      }
+      const next = parseMioraTaskList(listPayload).find(task => task.taskId === state.taskId)
+      if (next !== undefined) state = next
+    }
+    if (state.status !== 'succeeded') throw describeMioraTaskFailure(state)
+    if (state.url === undefined) {
+      throw new WorkBuddyImageError(
+        state.artifactExpired === true
+          ? `workbuddy image: 生图任务已完成但结果已过期（task ${state.taskId}）；重新生成会再次扣积分。`
+          : `workbuddy image: 生图任务已完成但没有返回图片 URL（task ${state.taskId}）。`,
+        'EMPTY_RESULT',
+      )
+    }
+    return {
+      url: state.url,
+      ...(state.credit === undefined ? {} : { credit: state.credit }),
+    }
+  }
+
+  /** 一次 miora JSON 请求：解开信封、统一 HTTP/业务错误分类。 */
+  private async mioraCall(
+    credential: WorkBuddyCredential,
+    method: string,
+    path: string,
+    body: unknown,
+    signal: AbortSignal,
+    extraHeaders: Readonly<Record<string, string>> = {},
+  ): Promise<unknown> {
+    const response = await fetch(
+      `${chatBase(credential, this.cnBaseOf())}${MIORA_API_PREFIX}${path}`,
+      {
+        method,
+        headers: {
+          ...imageHeaders(credential, await this.wireIdentity(credential)),
+          ...extraHeaders,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal,
+      },
+    )
+    const text = await response.text()
+    if (!response.ok) throw describeMioraFailure(response.status, text)
+    let payload: unknown
+    try {
+      payload = JSON.parse(text) as unknown
+    } catch {
+      throw new WorkBuddyImageError(
+        `workbuddy image: miora 上游返回的不是 JSON（HTTP ${response.status}）: ${text.slice(0, 200)}`,
+        'UPSTREAM',
+      )
+    }
+    if (typeof payload === 'object' && payload !== null) {
+      const envelope = payload as Record<string, unknown>
+      if (typeof envelope['code'] === 'number' && envelope['code'] !== 0) {
+        throw describeMioraFailure(response.status, text)
+      }
+    }
+    return payload
+  }
+
+  /** 上传一张 data URL 参考图，返回 `file_key`（先上报元数据，再 PUT 原字节）。 */
+  private async mioraUploadImage(
+    credential: WorkBuddyCredential,
+    dataUrl: string,
+    signal: AbortSignal,
+  ): Promise<string> {
+    const parsed = parseImageDataUrl(dataUrl)
+    if (parsed === undefined) {
+      throw new WorkBuddyImageError(
+        'workbuddy image: miora 改图的参考图必须是 data:image/*;base64,... 形式。',
+        'INVALID_ARGS',
+      )
+    }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(parsed.mime)) {
+      throw new WorkBuddyImageError(
+        `workbuddy image: miora 只接受 PNG / JPEG / WebP 参考图，收到 ${parsed.mime}。`,
+        'INVALID_ARGS',
+      )
+    }
+    const bytes = Buffer.from(parsed.base64, 'base64')
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    const payload = await this.mioraCall(
+      credential,
+      'POST',
+      MIORA_UPLOADS_PATH,
+      { mime_type: parsed.mime, bytes: bytes.length, sha256 },
+      signal,
+    )
+    const upload = parseMioraUpload(payload)
+    if (!upload.reused) {
+      if (upload.upload === undefined) {
+        throw new WorkBuddyImageError(
+          'workbuddy image: miora 上传响应缺少 upload.url。',
+          'UPSTREAM',
+        )
+      }
+      const response = await fetch(upload.upload.url, {
+        method: upload.upload.method,
+        ...(upload.upload.headers === undefined ? {} : { headers: { ...upload.upload.headers } }),
+        body: new Uint8Array(bytes),
+        signal,
+      })
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new WorkBuddyImageError(
+          `workbuddy image: 上传参考图失败（HTTP ${response.status}）。`,
+          'UPSTREAM',
+        )
+      }
+      await response.body?.cancel().catch(() => undefined)
+    }
+    return upload.fileKey
+  }
+
+  /** 尽力取消非终态任务；失败只记日志，不覆盖调用方的取消/超时错误。 */
+  private async cancelMioraTask(credential: WorkBuddyCredential, taskId: string): Promise<void> {
+    try {
+      await this.mioraCall(
+        credential,
+        'POST',
+        `${MIORA_TASKS_PREFIX}${encodeURIComponent(taskId)}/cancel`,
+        {},
+        AbortSignal.timeout(5_000),
+      )
+    } catch (error: unknown) {
+      this.onFallback?.(
+        `CN miora cancel ${taskId} failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
   }
 
   /**
