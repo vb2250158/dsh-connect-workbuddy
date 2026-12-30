@@ -184,13 +184,13 @@ import {
   emptyAutoCheckinState,
   foldAttempt,
   isDue,
-  localDayKey,
   nextDelayMs,
   pendingTargets,
   todaySummary,
   AUTO_CHECKIN_IDLE_MS,
 } from './auto-checkin.ts'
 import type { AutoCheckinState } from './auto-checkin.ts'
+import { dayKeyFor } from './day-boundary.ts'
 import { readAutoCheckinState, writeAutoCheckinState } from './auto-checkin-store.ts'
 import { localDay, pruneLedgerFiles, readLedger, writeLedgerDay } from './ledger-store.ts'
 import type { LedgerDay } from './ledger-store.ts'
@@ -219,7 +219,7 @@ import { RequestUsageClaims, addSettledTurnCredit, lookupRequestUsageCredit, req
 import { attachBusyLevels } from './busy.ts'
 import type { WorkBuddyBusyLevel } from './busy.ts'
 import { registerWorkBuddyStatusRoute } from './web-status.ts'
-import { accountSessionForRequest, sessionAccountCandidates, sessionAccounts, sessionBalanceTarget, sessionForAccountRoute, type AccountSession, type AccountSessionRegistry } from './session-accounts.ts'
+import { accountSessionForRequest, headerlessSessionRoute, sessionAccountCandidates, sessionAccounts, sessionBalanceTarget, sessionForAccountRoute, type AccountSession, type AccountSessionRegistry } from './session-accounts.ts'
 import { accountSession } from './turn-credit-capture.ts'
 import { sessionAccountAvailability } from './session-account-availability.ts'
 import { assertTrustedAuthority } from './loopback.ts'
@@ -750,6 +750,13 @@ export interface WorkBuddyPoolPreferences {
    */
   creditFloor?: number
   /**
+   * Expiring-soon window (days): one-off credits expiring and personal monthly
+   * allowances resetting within this many days count as at-risk and are spent
+   * first in automatic pool ordering. `0` disables it; absent defaults to 3
+   * (the former fixed 72 hours); capped at 365.
+   */
+  expiringSoonDays?: number
+  /**
    * The user's hand-ordered pool order, as a list of account ids.
    *
    * SEPARATE FROM MEMBERSHIP: this is purely a display/preference of what the
@@ -1182,6 +1189,12 @@ const poolConfig = z.object({
    * the line) lifts the exclusion on the next snapshot with no local bookkeeping.
    */
   creditFloor: z.number().min(0).default(0).description('Credit safety line: skip accounts whose last-read balance is below this value (0 disables). Applied at selection time only; never writes credential or probe state.'),
+  /**
+   * Expiring-soon window (days). `0` disables the at-risk preference; default
+   * `3` is the former fixed 72 hours. Capped at 365 so a hand-edited profile
+   * cannot widen the window into "everything is always at-risk".
+   */
+  expiringSoonDays: z.number().min(0).max(365).default(3).description('Expiring-soon window in days: one-off credits expiring and personal monthly allowances resetting within this window count as at-risk and are spent first in automatic pool ordering. 0 disables it (default 3 = 72 hours).'),
   /**
    * Whether the plugin claims the daily check-in by itself (opt-IN, default off).
    *
@@ -1667,7 +1680,7 @@ export const Config: z<Config> = z.object({
   globalCatalogMode: asVolatile(
     z.union([z.const('desktop' as const), z.const('legacy' as const)])
       .default('desktop')
-      .description('Global /v3/config catalog strategy. "desktop" (default) takes the WorkBuddy AI 5.13.x desktop document\'s strict agents[cli].models roster, de-duplicated by display name (cheapest variant wins), and overlays settled CLI prices when available. "legacy" restores the older two-channel CLI+app merge for rollback.'),
+      .description('Global /v3/config catalog strategy. "desktop" (default) takes the WorkBuddy AI 5.13.x desktop document\'s strict agents[cli].models roster, grouped by display name (enabled IDs first, otherwise the cheapest variant plus the lowest paid option when free), and overlays settled CLI prices when available. "legacy" restores the older two-channel CLI+app merge for rollback.'),
   ),
   /**
    * How often the card re-reads the usage document.
@@ -2138,6 +2151,8 @@ export function apply(ctx: Context, config: Config): void {
         // 每账号覆盖值（设置里齿轮保存的那些）。请求路径按 uid 查，读盘有 5 秒
         // 缓存；保存会立刻失效那次缓存，所以改完下一条请求就生效。
         deviceProfiles,
+        // 临期窗口（天）→ 毫秒：每次读余额现取当前配置，改设置后下一次额度读取即生效。
+        expiringSoonWindowMsOf: region => (poolPreferencesOf(current(), region).expiringSoonDays ?? 3) * 86_400_000,
         // 国际版目录策略（issue #528）：默认 desktop，legacy 供回退。
         globalCatalogMode: () => unwrapVolatile(config.globalCatalogMode) ?? 'desktop',
         // 真实值档的 token 源。档位由 `deviceProfiles.mode()` 决定：真实值档只
@@ -2464,9 +2479,19 @@ export function apply(ctx: Context, config: Config): void {
       cascadeRetryAt: async modelId => (await chatCandidates(region, modelId)).retryAt,
       onSessionServed: (id, account) => bindings.served(region, id, account),
       sessionRoute: async (session, modelId, signal) => {
-        // A correlation created without the Host request context carries only
-        // the id. Fail closed rather than reading a fabricated sidecar key.
-        if (session.header === undefined && session.meta === undefined) return null
+        // A correlation created without Host context carries only the id.
+        // Recover the immutable Session header remembered from an earlier Host
+        // observation before reading the preference. Without it the sidecar key
+        // cannot be recomputed, and defaulting to follow could bypass an
+        // explicit binding. Unknown headers therefore still fail closed.
+        if (session.header === undefined && session.meta === undefined) {
+          const fallback = await headerlessSessionRoute(() => bindings.headerlessSnapshot(region, session.id))
+          if (fallback === undefined) {
+            ctx.logger.warn(`dsh-connect-workbuddy: session ${session.id} has no header/meta and follows the global account; falling back`)
+            return undefined
+          }
+          return null
+        }
         const { choice, served, confirm } = await bindings.snapshot(region, session)
         if (choice === 'follow') return undefined
         const prefs = poolPreferencesOf(current(), region)
@@ -2496,7 +2521,7 @@ export function apply(ctx: Context, config: Config): void {
           }
           const { members, retryAt } = await chatCandidates(region, modelId)
           if (retryAt !== undefined) return retryAt
-          const rows = rankPool(members, Date.now(), prefs.orderAccountIds, store.rotatedAccount(), prefs.creditFloor)
+          const rows = rankPool(members, Date.now(), prefs.orderAccountIds, store.rotatedAccount(), prefs.creditFloor, prefs.expiringSoonDays ?? 3)
           candidates = sessionAccountCandidates(choice, rows
             .filter(row => !row.excludedBy)
             .map(row => row.account.id), served, availability)
@@ -4790,7 +4815,7 @@ export function apply(ctx: Context, config: Config): void {
         // next tick, which can be up to `AUTO_CHECKIN_IDLE_MS` after midnight —
         // reporting yesterday's progress as today's is how the card came to say
         // 「今日：N 个全部已签」 while every row read 未签到.
-        return todaySummary(state, Date.now())
+        return todaySummary(state, Date.now(), region)
       },
       /**
        * Today's growth-job progress (issue #286), from the runner's own in-memory
@@ -4813,7 +4838,7 @@ export function apply(ctx: Context, config: Config): void {
       growthDoneAccountIds: async (region, cap) => {
         const map: Record<string, boolean> = { ...await doneTodayMap(cap, region) }
         const state = growthState[growthKey(cap, region)] ?? await readGrowthState(cap, region)
-        if (state !== undefined && state.day === localDayKey(Date.now())) {
+        if (state !== undefined && state.day === dayKeyFor(region, Date.now())) {
           for (const id of state.doneAccountIds) map[id] = true
         }
         return map
@@ -4827,9 +4852,10 @@ export function apply(ctx: Context, config: Config): void {
         const cap: GrowthCapability = action === 'growth-redeem' ? 'growth-redeem' : 'growth-activity'
         const key = growthKey(cap, region)
         const nowMs = Date.now()
+        const today = dayKeyFor(region, nowMs)
         const stored = growthState[key] ?? await readGrowthState(cap, region)
-        const state = stored === undefined || stored.day !== localDayKey(nowMs)
-          ? emptyAutoCheckinState(localDayKey(nowMs))
+        const state = stored === undefined || stored.day !== today
+          ? emptyAutoCheckinState(today)
           : stored
         const accounts = await poolMemberAccounts(region)
         const renewable: GrowthTarget[] = accounts
@@ -5216,7 +5242,7 @@ export function apply(ctx: Context, config: Config): void {
     // `tried` and skipped below. Passing it would protect an account this
     // request has just abandoned.
     const prefs = poolPreferencesOf(current(), region)
-    for (const row of rankPool((await chatCandidates(region, modelId)).members, Date.now(), prefs.orderAccountIds, undefined, prefs.creditFloor)) {
+    for (const row of rankPool((await chatCandidates(region, modelId)).members, Date.now(), prefs.orderAccountIds, undefined, prefs.creditFloor, prefs.expiringSoonDays ?? 3)) {
       // `excludedBy` carries the reason a measurement rules an account out.
       // Skipping on it is what makes "try until none is usable" mean usable
       // rather than merely "not yet tried": re-hitting an account the upstream
@@ -5733,6 +5759,7 @@ export function apply(ctx: Context, config: Config): void {
       prefs.orderAccountIds,
       incumbent,
       prefs.creditFloor,
+      prefs.expiringSoonDays ?? 3,
     ).find(row => row.excludedBy === undefined)
     return {
       ...winner === undefined ? {} : { accountId: winner.account.id },
@@ -5903,6 +5930,8 @@ export function apply(ctx: Context, config: Config): void {
       orderAccountIds: pool?.orderAccountIds ?? [],
       // #376: 0 (or absent on an older profile) disables the safety line.
       creditFloor: pool?.creditFloor ?? 0,
+      // 缺省/非法值回落到旧的固定 3 天；上限 365，防止手改配置把窗口无限放宽。
+      expiringSoonDays: typeof pool?.expiringSoonDays === 'number' && Number.isFinite(pool.expiringSoonDays) && pool.expiringSoonDays >= 0 ? Math.min(pool.expiringSoonDays, 365) : 3,
       // `=== true`, not `?? false`: an older profile has no key at all, and an
       // absent answer must read as OFF — this switch authorises a real WRITE.
       autoCheckin: pool?.autoCheckin === true,
@@ -6036,9 +6065,9 @@ export function apply(ctx: Context, config: Config): void {
    *
    * Even when the day is finished the timer re-arms at {@link AUTO_CHECKIN_IDLE_MS}.
    * A timer that stops after its first successful day cannot notice the next
-   * local midnight, so the feature would silently work exactly once — the
-   * failure mode this whole design exists to avoid. The idle tick costs no
-   * request: `isDue` answers "nothing pending" before any I/O.
+   * CN midnight (Asia/Shanghai), so the feature would silently work exactly
+   * once — the failure mode this whole design exists to avoid. The idle tick
+   * costs no request: `isDue` answers "nothing pending" before any I/O.
    *
    * ## Why it is safe to run alongside a manual press
    *
@@ -6072,11 +6101,11 @@ export function apply(ctx: Context, config: Config): void {
       // stop the next tick, and the settings object is live.
       if (!autoCheckinEnabled(region)) return
       const nowMs = Date.now()
-      const today = localDayKey(nowMs)
+      const today = dayKeyFor(region, nowMs)
       const stored = autoCheckinState[region] ?? await readAutoCheckinState(region)
-      // A new local day resets everything. `day` is the only field that decides
-      // this, so a clock change (a laptop crossing a timezone) simply starts a
-      // fresh day rather than trusting a stale `doneAccountIds`.
+      // A new day in the region's zone resets everything. `day` is the only
+      // field that decides this, so the state cannot trust a stale
+      // `doneAccountIds` across the CN (Asia/Shanghai) reset.
       const state = stored === undefined || stored.day !== today
         ? emptyAutoCheckinState(today)
         : stored
@@ -6422,7 +6451,7 @@ export function apply(ctx: Context, config: Config): void {
   ): WorkBuddyWebGrowthToday | undefined {
     if (!growthEnabled(cap, region)) return undefined
     const state = growthState[growthKey(cap, region)]
-    return growthTodaySummary(state, localDayKey(Date.now()))
+    return growthTodaySummary(state, dayKeyFor(region, Date.now()))
   }
 
   /** Both growth capabilities apply to both regions — unlike check-in. */
@@ -6505,7 +6534,7 @@ export function apply(ctx: Context, config: Config): void {
     try {
       if (!growthEnabled(cap, region)) return
       const nowMs = Date.now()
-      const today = localDayKey(nowMs)
+      const today = dayKeyFor(region, nowMs)
       const stored = growthState[key] ?? await readGrowthState(cap, region)
       const state = stored === undefined || stored.day !== today
         ? emptyAutoCheckinState(today)
@@ -6992,10 +7021,15 @@ export function apply(ctx: Context, config: Config): void {
             shim: stacks[region].shim,
             store: stacks[region].store,
             catalog: stacks[region].catalog,
-            resolveSession: id => accountSessionForRequest(id, {
-              sessions: hostService<AccountSessionRegistry>('sessions'),
-              agents: hostService<AccountSessionRegistry>('agents'),
-            }),
+            resolveSession: id => {
+              const sessions = hostService<AccountSessionRegistry>('sessions')
+              const agents = hostService<AccountSessionRegistry>('agents')
+              const found = accountSessionForRequest(id, { sessions, agents })
+              if (found === undefined) {
+                ctx.logger.warn(`dsh-connect-workbuddy: session lookup failed for ${id}; sessions=${sessions === undefined ? 'unavailable' : 'available'}, agents=${agents === undefined ? 'unavailable' : 'available'}`)
+              }
+              return found
+            },
             provider: WORKBUDDY_PROVIDERS[region],
             displayName: WORKBUDDY_PROVIDER_DISPLAY_NAMES[region],
             // #387: read live so a saved budget takes effect on the next

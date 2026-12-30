@@ -6195,51 +6195,52 @@ export function selectCliModels(
 }
 
 /**
- * De-duplicate a roster by display name, keeping the cheapest variant unless
- * the user explicitly enabled several variants of that name.
+ * De-duplicate a roster by display name, keeping the cheapest variant and its
+ * cheapest paid fallback when the cheapest is free (0x).
  *
- * The WorkBuddy AI 5.13.4 client does exactly this on `agents[cli].models`:
- * variants such as `hy4.1-flash-paid` / `hy4.1-flash-free` or
- * `kimi-k3.2-flash-paid` / `kimi-k3.2-flash` share a display name, and the
- * client shows one row with the lower `credits` multiplier (issue #528).
- * Keeping that default is intentional: it mirrors the desktop client and
- * avoids turning every free/paid pair into two picker rows for users who never
- * asked for both.
+ * The WorkBuddy AI 5.13.4 client itself collapses name variants to one row
+ * (issue #528), but that leaves no credit-backed fallback when the free quota
+ * is exhausted: `deepseek-v4.1-flash` (0.00x) and `deepseek-v4.1-flash-sg`
+ * (0.03x after the CLI price overlay) share a display name, so the paid row
+ * disappeared from the picker and #587 / #564 users could not switch to it
+ * without hand-editing `enabledModelIds`. Keeping only the CHEAPEST positive
+ * tier alongside the free row adds at most one paid fallback per free group,
+ * not all the stale variants #528 removed. The CN roster carries the same
+ * free/paid pairs (issue #588), so CN uses this fold too.
  *
- * `keepIds` (issue #32: never withdraw a model the user is running) is the
- * exception. Every explicitly enabled variant in a name group survives, in
- * upstream order; when none are enabled, the group still collapses to the
- * cheapest. Issue #564 is why this is not a single-winner contest: a user who
- * has both `hy4.1-flash-free` and `hy4.1-flash-paid` enabled loses the paid
- * row to the cheaper free twin, removing the credit-backed fallback exactly
- * when the free quota runs out. When only one variant is kept, it stays the
- * group's sole representative as before. Ties keep the first occurrence, so
- * the upstream's ordering is preserved for equal-price variants.
+ * `keepIds` (issue #32 / #564) still wins: every explicitly enabled variant
+ * in a name group survives in upstream order. Ties keep the first occurrence.
  */
 export function dedupeByNameKeepingCheapest(
   models: readonly WorkBuddyUpstreamModel[],
   keepIds: readonly string[] = [],
 ): WorkBuddyUpstreamModel[] {
   const kept = new Set(keepIds)
-  const byName = new Map<string, WorkBuddyUpstreamModel[]>()
+  const byName = new Map<string, Map<string, WorkBuddyUpstreamModel>>()
   for (const model of models) {
     const group = byName.get(model.name)
-    const first = group?.[0]
-    if (group === undefined || first === undefined) {
-      byName.set(model.name, [model])
-      continue
-    }
-    if (kept.has(first.id)) {
-      if (kept.has(model.id) && !group.some(entry => entry.id === model.id)) group.push(model)
-      continue
-    }
-    const price = model.creditMultiplier ?? Number.POSITIVE_INFINITY
-    const firstPrice = first.creditMultiplier ?? Number.POSITIVE_INFINITY
-    if (kept.has(model.id) || price < firstPrice) {
-      byName.set(model.name, [model])
+    if (group === undefined) {
+      byName.set(model.name, new Map([[model.id, model]]))
+    } else if (!group.has(model.id)) {
+      group.set(model.id, model)
     }
   }
-  return [...byName.values()].flat()
+  return [...byName.values()].flatMap(group => {
+    const variants = [...group.values()]
+    const enabled = variants.filter(model => kept.has(model.id))
+    if (enabled.length > 0) return enabled
+
+    // Unknown prices cannot provide the paid continuation for a free model.
+    // Strict comparisons keep the upstream order when two prices tie.
+    let cheapest = variants[0]!
+    let paid: WorkBuddyUpstreamModel | undefined
+    for (const model of variants) {
+      const price = model.creditMultiplier ?? Number.POSITIVE_INFINITY
+      if (price < (cheapest.creditMultiplier ?? Number.POSITIVE_INFINITY)) cheapest = model
+      if (price > 0 && price < (paid?.creditMultiplier ?? Number.POSITIVE_INFINITY)) paid = model
+    }
+    return cheapest.creditMultiplier === 0 && paid !== undefined ? [cheapest, paid] : [cheapest]
+  })
 }
 
 /**
@@ -6414,6 +6415,8 @@ export class WorkBuddyUpstreamClient {
    * 这回事。返回值必须已由 `resolveCnGateway` 的允许清单校验过，这个类不重新校验。
    */
   private readonly cnBaseOf: () => string
+  /** Expiring-soon window (ms) for this credential's region; defaults to 72h. */
+  private readonly expiringSoonWindowMsOf: (region: WorkBuddyRegion) => number
   /** Edge-auth failure observer; the host uses it to demote one file (#404). */
   private readonly onGatewayAuth: WorkBuddyGatewayAuthObserver | undefined
   /**
@@ -6445,6 +6448,12 @@ export class WorkBuddyUpstreamClient {
        * 同一条规则。返回空串表示用内置网关。
        */
       cnBase?: () => string
+      /**
+       * Expiring-soon window (ms) for one credential region's balance read.
+       * Read per call: `regions` is a volatile setting and a saved value must
+       * take effect on the next balance read, not only after a reload.
+       */
+      expiringSoonWindowMsOf?: (region: WorkBuddyRegion) => number
       /** Observe an edge-auth 401 for one credential file (#404). */
       onGatewayAuth?: WorkBuddyGatewayAuthObserver
       /** Current global `/v3/config` catalog mode, read once per request. */
@@ -6454,6 +6463,7 @@ export class WorkBuddyUpstreamClient {
     this.onGatewayAuth = options.onGatewayAuth
     this.globalCatalogMode = options.globalCatalogMode ?? (() => 'legacy')
     this.cnBaseOf = options.cnBase === undefined ? () => '' : options.cnBase
+    this.expiringSoonWindowMsOf = options.expiringSoonWindowMsOf ?? (() => CREDIT_SOON_MS)
     this.baseIdentity = resolveWireIdentity(identity)
     this.deviceProfiles = options.deviceProfiles
     this.realDevice = options.realDevice
@@ -6806,7 +6816,8 @@ export class WorkBuddyUpstreamClient {
         /**
          * Issue #528: the desktop document selects the ROSTER (strict
          * `agents[cli].models`) and carries the client's promos, de-duplicated
-         * by display name (cheapest variant wins). The legacy CLI document is
+         * by display name (explicit choices or cheapest plus the lowest
+         * paid fallback for free models). The legacy CLI document is
          * still read as a best-effort PRICE overlay so the settled multipliers
          * (e.g. `deepseek-v4.1-flash-sg` CLI x0.03 vs app x0.11) do not change
          * silently. If the desktop read fails, degrade explicitly to the legacy
@@ -7007,7 +7018,17 @@ export class WorkBuddyUpstreamClient {
       const data = typeof envelope.data === 'object' && envelope.data !== null
         ? envelope.data as Record<string, unknown>
         : {}
-      const roster = withPromos(selectCliModels(data['models'], data['agents'], keepModelIds), data)
+      // CN publishes the same free/paid display-name variants as the global
+      // desktop document (issue #588): `hy4.1-flash-free` / `hy4.1-flash-paid`
+      // and similar pairs both appear in `agents[cli].models`, so the picker and
+      // card listed every variant. Fold them exactly like the global desktop
+      // roster does (issue #528): at most the free row plus the cheapest finite
+      // positive paid fallback per name, while `keepIds` preserves every
+      // explicitly enabled variant (issue #564).
+      const roster = dedupeByNameKeepingCheapest(
+        withPromos(selectCliModels(data['models'], data['agents'], keepModelIds), data),
+        keepModelIds,
+      )
       // Enterprise custom models live in a SEPARATE enterprise-scoped read:
       // neither `/v3/config` nor the personal `/v2` document publishes them
       // (issue #578). Merging here covers both CN paths, including the legacy
@@ -8413,6 +8434,7 @@ export class WorkBuddyUpstreamClient {
     // moment, and reading the clock per package let a slow read straddle the
     // boundary for some packages and not others.
     const nowMs = Date.now()
+    const expiringSoonWindowMs = this.expiringSoonWindowMsOf(regionOf(credential.domain))
     const parseDate = (raw: unknown): number | undefined => {
       if (typeof raw === 'number' && raw > 1000000000000) return raw
       if (typeof raw === 'string' && raw !== '') {
@@ -8504,7 +8526,7 @@ export class WorkBuddyUpstreamClient {
       const expiryMs = expiresAtMs
       if (expiryMs !== undefined) {
         if (nearestExpiryMs === undefined || expiryMs < nearestExpiryMs) nearestExpiryMs = expiryMs
-        if (expiryMs - nowMs <= CREDIT_SOON_MS) expiringSoon += cappedRemain
+        if (expiryMs - nowMs <= expiringSoonWindowMs) expiringSoon += cappedRemain
       }
       packages.push({
         packageName: typeof account['PackageName'] === 'string' ? account['PackageName'] : '(unnamed)',
@@ -8526,7 +8548,7 @@ export class WorkBuddyUpstreamClient {
     // rule as the ranking, though — `monthlyAtRiskOf` is the single
     // definition, so a warning and a promotion can never describe different
     // credit.
-    const resetting = monthlyAtRiskOf(packages, nowMs)
+    const resetting = monthlyAtRiskOf(packages, nowMs, false, expiringSoonWindowMs)
     return {
       total,
       packages,
