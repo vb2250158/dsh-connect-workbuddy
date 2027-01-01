@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.43.13-fork.1 (2027-01-01)
+
+- 合入 5.43.13。启用积分账本后，统计页默认汇总同一区域的全部账号。切到当前账号可查看连续签到天数。切换范围只读取本地记录。
+- Merges 5.43.13. When the credit ledger is enabled, statistics open on all accounts in the selected region. Switch to the current account to see its check-in streak. Switching reads local records only.
+
+## 5.43.13 (2026-12-31)
+
+### Features
+
+- 积分统计新增「全部账号 / 当前账号」范围切换，默认汇总本区域所有本地账本；各账号独立计算收支后按日合并，余额按最近快照结转，临期列表合并各账号最新快照。全部账号为纯读，不新增写入或上游请求（原作者 Demons12341，维护者接管 PR #604）。
+
+### Notes
+
+- 全部账号视图隐藏无法跨账号合并的「连续签到」列，切到当前账号时恢复；旧客户端不带 `scope` 时仍读取原单账号账本。
+- #477 的桌面凭据普通 chat 会话吊销仍未修复。
+
 ## 5.43.12-fork.1 (2026-12-31)
 
 - 合入 5.43.12。国内版和国际版桌面目录默认显示免费模型及最低正倍率的付费备选。明确启用的同名模型按 ID 各保留一次，包括国际版仅在 CLI 出现的模型。切换目录模式后下次刷新生效。

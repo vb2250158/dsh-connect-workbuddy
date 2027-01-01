@@ -10,6 +10,8 @@ Host heartbeat cleanup belongs to the plugin instance that successfully wrote it
 
 ## Maintained fork environment
 
+With the credit ledger enabled, Statistics opens on all accounts in the selected region. Each account contributes its own daily flows and carries its last known balance across gaps. Switch to Current account to see its check-in streak. Changing the scope reads local ledgers only.
+
 This update integrates upstream 5.24.17. Account import stays available while account status is loading or unavailable, and long conversations can enter the existing recovery path when the request body exceeds the byte limit. The prefix-derived `stableConversationId` defaults on and can be explicitly disabled; the host-session `sessionConversationId` remains off by default. The maintained build preserves OAuth account identity, full surrogate handling in tool-schema `pattern` values, account pools, heartbeat ownership, and trusted-address settings.
 
 The maintained Windows x64 source Web target is declared in [tested-environment.json](tested-environment.json). In an isolated development checkout, set `DSH_HARNESS` to that installed and built Core, run `node scripts/prepare-tested-host.mjs`, then `pnpm install --no-frozen-lockfile` before the existing checks. Environment maintenance records formal adoption separately. Reports and pull requests for other environments are reviewed from concrete reproductions.

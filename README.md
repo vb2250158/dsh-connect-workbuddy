@@ -31,6 +31,8 @@
 
 ### 维护 fork 的受测环境
 
+开启积分账本后，「统计」默认汇总本区域全部账号的本地快照。各账号单独计算收支，缺少快照的日期沿用上次余额。切到「当前账号」可查看连续签到天数。切换范围只读本地账本，不会请求上游。
+
 维护版保留既有行为：账号读取中或失败时仍可导入，长会话的字节超限响应可触发既有恢复。前缀派生的 `stableConversationId` 默认开启，可显式设为关闭；宿主会话键 `sessionConversationId` 仍默认关闭。维护版保留 OAuth 账号识别、工具 schema `pattern` 的完整代理区处理，以及账号池、心跳和可信地址设置。
 
 本 fork 的受测宿主、Node 和 pnpm 版本见 [tested-environment.json](tested-environment.json)。在独立开发副本中设置 `DSH_HARNESS` 指向已安装并构建的该源码，再运行 `node scripts/prepare-tested-host.mjs` 和 `pnpm install --no-frozen-lockfile`，可让现有检查使用当前宿主依赖。采用状态由环境维护记录单独确认。社区其它环境的具体问题和 PR 按实际复现评审。
